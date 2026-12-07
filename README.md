@@ -18,15 +18,18 @@ Personal savings-account tracker. Next.js (static export) + Firebase Auth (Googl
 The service worker (`public/sw.js`) caches the app so it opens offline, and Firestore's offline cache keeps your data on the device; changes made offline sync on reconnect. The service worker only registers in production builds, so `npm run dev` is unaffected. When you change `sw.js`, bump `CACHE` in it.
 
 ## Phone notifications (push)
-- `functions/dailyMaturityCheck`: every day at 08:00 Asia/Ho_Chi_Minh, creates due maturity notifications (same rules as the app: `maturityNotificationsFor` in `src/lib/profit.ts`, copied into `functions/src/shared/` at build).
-- `functions/sendPush`: on every new `notifications` document, sends a Web Push via FCM to the owner's `deviceTokens`; stale tokens are deleted.
+No Firebase Blaze plan needed: the daily job runs on **GitHub Actions** (free).
+- `.github/workflows/daily-check.yml` runs `jobs/daily-check.mts` every day at 08:00 Asia/Ho_Chi_Minh (01:00 UTC), or on demand (Actions tab → *Daily maturity check* → **Run workflow**).
+- The job creates due maturity notifications (same rules as the app: `maturityNotificationsFor` in `src/lib/profit.ts`) and sends a Web Push via FCM to the owner's `deviceTokens`; stale tokens are deleted.
+- Notifications the app creates while open show in the bell only (no push); the job pushes the ones it creates.
 - `public/sw.js` shows the notification and opens the app on the account when tapped.
 
 One-time setup:
-1. Firebase console → **Usage and billing** → switch to the **Blaze** plan (needed for scheduled functions).
-2. Firebase console → Project settings → **Cloud Messaging** → Web Push certificates → **Generate key pair**; paste the key into `VAPID_KEY` in `src/lib/push.ts`.
-3. `cd functions && npm install`, then `npm run deploy` from the project root.
-4. On the phone: open the installed app → bell → **Turn on**, and allow notifications.
+1. Firebase console → Project settings → **Cloud Messaging** → Web Push certificates → **Generate key pair**; paste the key into `VAPID_KEY` in `src/lib/push.ts`, then `npm run deploy`.
+2. Firebase console → Project settings → **Service accounts** → **Generate new private key**. In GitHub → repo **Settings → Secrets and variables → Actions → New repository secret**: name `FIREBASE_SERVICE_ACCOUNT`, value = the whole JSON file. Then delete the downloaded file.
+3. On the phone: open the installed app → bell → **Turn on**, and allow notifications.
+
+Test locally (never commit the key): `cd jobs && npm ci`, then set `FIREBASE_SERVICE_ACCOUNT` to the JSON and `DRY_RUN=1`, and run `npm run daily-check`.
 
 Push only works on the deployed site (not `npm run dev`).
 

@@ -12,8 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Cloud Functions: separate project with its own build.
-    "functions/**",
+    // Scheduled job run by GitHub Actions (separate package).
+    "jobs/**",
   ]),
 ]);
 

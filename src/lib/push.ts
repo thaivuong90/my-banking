@@ -7,7 +7,7 @@ import { app, db } from "./firebase";
  * Firebase console → Project settings → Cloud Messaging → Web Push certificates
  * → Generate key pair, then paste the key here.
  */
-export const VAPID_KEY = "";
+export const VAPID_KEY = "BE5r4_KysB4Fz-9gJMfyrTQFPlKidrR6BcEeIWoXkiPY6CVt0GSWOxXTgouCz508mJpXrv8_NftlsURgCv4es5o";
 
 export type PushState =
   | "unsupported" // browser can't do push, or this is the dev server
