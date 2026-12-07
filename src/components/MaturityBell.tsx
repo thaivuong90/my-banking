@@ -11,7 +11,7 @@ import {
   maturityNotificationsFor,
   notificationAccountId,
 } from "@/lib/profit";
-import { registerDevice, type PushState } from "@/lib/push";
+import { registerDevice, unsupportedReason, type PushState } from "@/lib/push";
 import {
   createNotification,
   deleteNotification,
@@ -121,25 +121,40 @@ export function MaturityBell() {
 
   // Phone (push) notifications: refresh this device's token on every visit,
   // so pushes keep arriving after the browser rotates it.
-  const [push, setPush] = useState<PushState | "working">("unsupported");
+  const [push, setPush] = useState<PushState | "checking" | "working" | "error">("checking");
+  const [pushDetail, setPushDetail] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    registerDevice(user.uid, false)
-      .then((s) => !cancelled && setPush(s))
-      .catch((e: Error) => console.error("Push registration failed", e));
+    (async () => {
+      try {
+        const state = await registerDevice(user.uid, false);
+        if (cancelled) return;
+        setPush(state);
+        setPushDetail(state === "unsupported" ? await unsupportedReason() : null);
+      } catch (e) {
+        console.error("Push registration failed", e);
+        if (cancelled) return;
+        setPush("error");
+        setPushDetail((e as Error).message);
+      }
+    })();
     return () => {
       cancelled = true;
     };
   }, [user.uid]);
 
   function turnOnPush() {
-    setError(null);
     setPush("working");
+    setPushDetail(null);
     registerDevice(user.uid, true)
-      .then(setPush)
+      .then((state) => {
+        setPush(state);
+        if (state === "default") setPushDetail("Permission was not granted. Tap Turn on and choose Allow.");
+      })
       .catch((e: Error) => {
-        setPush("default");
-        setError(e.message);
+        console.error("Push registration failed", e);
+        setPush("error");
+        setPushDetail(e.message);
       });
   }
 
@@ -213,18 +228,40 @@ export function MaturityBell() {
                 </button>
               ))}
             </div>
-            {(push === "default" || push === "working") && (
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">
-                <span>Get phone notifications even when the app is closed.</span>
-                <button className="btn-primary shrink-0 px-3 py-1 text-xs" disabled={push === "working"}
-                  onClick={turnOnPush}>
-                  {push === "working" ? "…" : "Turn on"}
-                </button>
+            {push === "checking" && (
+              <p className="mt-3 text-xs text-slate-500">Checking phone notifications…</p>
+            )}
+            {(push === "default" || push === "working" || push === "error") && (
+              <div className="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                <div className="flex items-center justify-between gap-2">
+                  <span>
+                    {push === "error"
+                      ? "Couldn't turn on phone notifications."
+                      : "Get phone notifications even when the app is closed."}
+                  </span>
+                  <button className="btn-primary shrink-0 px-3 py-1 text-xs" disabled={push === "working"}
+                    onClick={turnOnPush}>
+                    {push === "working" ? "…" : push === "error" ? "Try again" : "Turn on"}
+                  </button>
+                </div>
+                {pushDetail && <p className="mt-1 break-words text-red-700">{pushDetail}</p>}
               </div>
             )}
             {push === "denied" && (
               <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                Phone notifications are blocked. Allow them in the app&apos;s site settings to turn them on.
+                Phone notifications are blocked for this site. Allow them in the browser&apos;s site
+                settings (🔒 next to the address, or Android Settings → Apps → My Banking →
+                Notifications), then reopen the app.
+              </p>
+            )}
+            {push === "unsupported" && (
+              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Phone notifications aren&apos;t available here. {pushDetail}
+              </p>
+            )}
+            {push === "not-configured" && (
+              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Phone notifications aren&apos;t set up yet (VAPID_KEY is empty in src/lib/push.ts).
               </p>
             )}
             {push === "granted" && (

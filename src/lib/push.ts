@@ -16,16 +16,24 @@ export type PushState =
   | "denied" // user blocked notifications
   | "granted";
 
-export async function pushState(): Promise<PushState> {
-  if (
-    process.env.NODE_ENV !== "production" ||
-    typeof window === "undefined" ||
-    !("Notification" in window) ||
-    !("serviceWorker" in navigator) ||
-    !(await isSupported())
-  ) {
-    return "unsupported";
+/** Why push can't work here, or null when it can. */
+export async function unsupportedReason(): Promise<string | null> {
+  if (process.env.NODE_ENV !== "production") return "Push only works on the deployed site, not npm run dev.";
+  if (typeof window === "undefined") return "Not running in a browser.";
+  if (!window.isSecureContext) return "The page must be opened over https.";
+  if (!("serviceWorker" in navigator)) return "This browser has no service worker support (private/incognito mode?).";
+  if (!("Notification" in window)) {
+    return /iPhone|iPad/.test(navigator.userAgent)
+      ? "On iPhone, add the app to the Home Screen first (iOS 16.4+), then open it from there."
+      : "This browser doesn't support notifications.";
   }
+  if (!("PushManager" in window)) return "This browser doesn't support push messages.";
+  if (!(await isSupported())) return "Firebase Messaging isn't supported in this browser.";
+  return null;
+}
+
+export async function pushState(): Promise<PushState> {
+  if (await unsupportedReason()) return "unsupported";
   if (!VAPID_KEY) return "not-configured";
   return Notification.permission;
 }
