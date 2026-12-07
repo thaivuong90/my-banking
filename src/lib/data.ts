@@ -1,0 +1,192 @@
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+import { db } from "./firebase";
+import type {
+  Account,
+  AccountInput,
+  AppNotification,
+  Bank,
+  BankInput,
+  NotificationType,
+} from "./types";
+
+const banksCol = collection(db, "banks");
+const accountsCol = collection(db, "accounts");
+const notificationsCol = collection(db, "notifications");
+
+/**
+ * Firestore applies a write to the local cache immediately, but its promise
+ * only settles once the server confirms. Offline that never happens, so don't
+ * keep the form waiting: give the server a moment, then let the write sync in
+ * the background (live listeners already show the change).
+ */
+async function settle(write: Promise<unknown>): Promise<void> {
+  write.catch((e) => console.error("Firestore write failed", e));
+  if (typeof navigator !== "undefined" && !navigator.onLine) return;
+  await Promise.race([write, new Promise((r) => setTimeout(r, 3000))]);
+}
+
+/* ---------- Banks ---------- */
+
+export function subscribeBanks(
+  uid: string,
+  onData: (banks: Bank[]) => void,
+  onError: (e: Error) => void,
+) {
+  const q = query(banksCol, where("ownerId", "==", uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const banks = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Bank);
+      banks.sort((a, b) => a.name.localeCompare(b.name));
+      onData(banks);
+    },
+    onError,
+  );
+}
+
+export function createBank(uid: string, input: BankInput) {
+  return settle(
+    addDoc(banksCol, { ...input, ownerId: uid, createdAt: serverTimestamp() }),
+  );
+}
+
+export function updateBank(id: string, input: BankInput) {
+  return settle(updateDoc(doc(db, "banks", id), { ...input }));
+}
+
+/** Refuses to delete a bank that still has savings accounts. */
+export async function deleteBank(uid: string, id: string) {
+  const used = await getDocs(
+    query(
+      accountsCol,
+      where("ownerId", "==", uid),
+      where("bankId", "==", id),
+      limit(1),
+    ),
+  );
+  if (!used.empty) {
+    throw new Error(
+      "This bank still has savings accounts. Delete or move them first.",
+    );
+  }
+  await settle(deleteDoc(doc(db, "banks", id)));
+}
+
+/* ---------- Accounts ---------- */
+
+export function subscribeAccounts(
+  uid: string,
+  onData: (accounts: Account[]) => void,
+  onError: (e: Error) => void,
+) {
+  const q = query(accountsCol, where("ownerId", "==", uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const accounts = snap.docs.map(
+        (d) => ({ id: d.id, ...d.data() }) as Account,
+      );
+      accounts.sort((a, b) => a.startDate.localeCompare(b.startDate));
+      onData(accounts);
+    },
+    onError,
+  );
+}
+
+export function createAccount(uid: string, input: AccountInput) {
+  return settle(
+    addDoc(accountsCol, { ...input, ownerId: uid, createdAt: serverTimestamp() }),
+  );
+}
+
+export function updateAccount(id: string, input: AccountInput) {
+  return settle(updateDoc(doc(db, "accounts", id), { ...input }));
+}
+
+/** Deletes the account and the given notifications (its alerts). */
+export async function deleteAccount(id: string, notificationIds: string[]) {
+  await Promise.all([
+    ...notificationIds.map((n) => settle(deleteDoc(doc(db, "notifications", n)))),
+    settle(deleteDoc(doc(db, "accounts", id))),
+  ]);
+}
+
+/* ---------- Notifications ---------- */
+
+const toMillis = (v: unknown): number | null =>
+  v instanceof Timestamp ? v.toMillis() : null;
+
+export function subscribeNotifications(
+  uid: string,
+  onData: (notes: AppNotification[]) => void,
+  onError: (e: Error) => void,
+) {
+  const q = query(notificationsCol, where("ownerId", "==", uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const notes = snap.docs.map((d) => {
+        // "estimate" gives pending server timestamps a local value instead of null.
+        const data = d.data({ serverTimestamps: "estimate" });
+        return {
+          id: d.id,
+          ownerId: data.ownerId,
+          message: data.message,
+          read: !!data.read,
+          type: data.type,
+          createdAt: toMillis(data.createdAt) ?? 0,
+          readAt: toMillis(data.readAt),
+        } as AppNotification;
+      });
+      notes.sort((x, y) => y.createdAt - x.createdAt);
+      onData(notes);
+    },
+    onError,
+  );
+}
+
+/** Creates a notification with a fixed id (so it can't be created twice). */
+export function createNotification(
+  uid: string,
+  id: string,
+  n: { message: string; type: NotificationType; read?: boolean },
+) {
+  const read = n.read ?? false;
+  return settle(
+    setDoc(doc(db, "notifications", id), {
+      ownerId: uid,
+      message: n.message,
+      read,
+      type: n.type,
+      createdAt: serverTimestamp(),
+      readAt: read ? serverTimestamp() : null,
+    }),
+  );
+}
+
+export function setNotificationRead(id: string, read: boolean) {
+  return settle(
+    updateDoc(doc(db, "notifications", id), {
+      read,
+      readAt: read ? serverTimestamp() : null,
+    }),
+  );
+}
+
+export function deleteNotification(id: string) {
+  return settle(deleteDoc(doc(db, "notifications", id)));
+}

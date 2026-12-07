@@ -1,0 +1,343 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { AccountForm } from "@/components/AccountForm";
+import { useApp } from "@/components/AppProvider";
+import { MaturityTag } from "@/components/MaturityBell";
+import { Modal } from "@/components/Modal";
+import { createAccount, deleteAccount, updateAccount } from "@/lib/data";
+import {
+  accountMaturity,
+  formatMoney,
+  localToday,
+  normalizeNumber,
+  profitToDate,
+} from "@/lib/profit";
+import type { Account } from "@/lib/types";
+
+/** Owner filter value for accounts that are your own (no holder name). */
+const ME = "__me__";
+
+export default function Page() {
+  // useSearchParams needs a Suspense boundary in a static export.
+  return (
+    <Suspense>
+      <AccountsPage />
+    </Suspense>
+  );
+}
+
+function AccountsPage() {
+  const { user, banks, accounts, notifications, loading, error } = useApp();
+  const [editing, setEditing] = useState<Account | "new" | null>(null);
+  const [bankFilter, setBankFilter] = useState("");
+  const [holderFilter, setHolderFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [startFrom, setStartFrom] = useState("");
+  const [startTo, setStartTo] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const filtering = !!(bankFilter || holderFilter || search || startFrom || startTo);
+
+  // Opened from the bell (/?search=NUMBER): show just that account, then tidy the URL
+  // so tapping the same account again works.
+  const router = useRouter();
+  const urlSearch = useSearchParams().get("search");
+  const [appliedUrlSearch, setAppliedUrlSearch] = useState<string | null>(null);
+  if (urlSearch !== appliedUrlSearch) {
+    setAppliedUrlSearch(urlSearch);
+    if (urlSearch !== null) {
+      setBankFilter("");
+      setHolderFilter("");
+      setStartFrom("");
+      setStartTo("");
+      setSearch(urlSearch);
+    }
+  }
+  useEffect(() => {
+    if (urlSearch !== null) router.replace("/", { scroll: false });
+  }, [urlSearch, router]);
+
+  function clearFilters() {
+    setBankFilter("");
+    setHolderFilter("");
+    setSearch("");
+    setStartFrom("");
+    setStartTo("");
+  }
+
+  const bankName = useMemo(
+    () => Object.fromEntries(banks.map((b) => [b.id, b.name])),
+    [banks],
+  );
+  const holderNames = useMemo(
+    () =>
+      [...new Set(accounts.map((a) => a.holderName).filter((n): n is string => !!n))].sort(
+        (x, y) => x.localeCompare(y),
+      ),
+    [accounts],
+  );
+  const searchKey = normalizeNumber(search);
+  const visible = accounts.filter(
+    (a) =>
+      (!searchKey || normalizeNumber(a.accountNumber).includes(searchKey)) &&
+      (!bankFilter || a.bankId === bankFilter) &&
+      (!holderFilter ||
+        (holderFilter === ME ? !a.holderName : a.holderName === holderFilter)) &&
+      (!startFrom || a.startDate >= startFrom) &&
+      (!startTo || a.startDate <= startTo),
+  );
+  const today = localToday();
+  const totals = visible.reduce(
+    (t, a) => ({
+      principal: t.principal + a.originalAmount,
+      profit: t.profit + a.profitAmount,
+      earned: t.earned + profitToDate(a, today).profit,
+    }),
+    { principal: 0, profit: 0, earned: 0 },
+  );
+
+  async function handleDelete(account: Account) {
+    if (!confirm(`Delete this savings account at ${bankName[account.bankId] ?? "unknown bank"}?`)) return;
+    setActionError(null);
+    try {
+      await deleteAccount(
+        account.id,
+        notifications.filter((n) => n.id.startsWith(`${account.id}_`)).map((n) => n.id),
+      );
+    } catch (e) {
+      setActionError((e as Error).message);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="mr-auto text-2xl font-semibold">Savings accounts</h1>
+        <button className="btn-primary" disabled={banks.length === 0} onClick={() => setEditing("new")}>
+          Add account
+        </button>
+      </div>
+
+      <div className="card grid grid-cols-2 gap-3 p-4 lg:grid-cols-5">
+        <div className="col-span-2 lg:col-span-1">
+          <label className="label" htmlFor="search">Account number</label>
+          <input id="search" type="search" inputMode="numeric" className="input" placeholder="Search…"
+            value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="f-bank">Bank</label>
+          <select id="f-bank" className="input" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
+            <option value="">All banks</option>
+            {banks.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="f-owner">Owner</label>
+          <select id="f-owner" className="input" value={holderFilter} onChange={(e) => setHolderFilter(e.target.value)}>
+            <option value="">All owners</option>
+            <option value={ME}>Me</option>
+            {holderNames.map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="f-from">Start from</label>
+          <input id="f-from" type="date" className="input" max={startTo || undefined}
+            value={startFrom} onChange={(e) => setStartFrom(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="f-to">Start to</label>
+          <input id="f-to" type="date" className="input" min={startFrom || undefined}
+            value={startTo} onChange={(e) => setStartTo(e.target.value)} />
+        </div>
+        {filtering && (
+          <div className="col-span-2 flex items-center justify-between text-sm text-slate-500 lg:col-span-5">
+            <span>
+              Showing {visible.length} of {accounts.length} accounts
+            </span>
+            <button className="underline" onClick={clearFilters}>Clear filters</button>
+          </div>
+        )}
+      </div>
+
+      {(error || actionError) && (
+        <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{actionError ?? error}</p>
+      )}
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat
+          label="Accounts"
+          value={filtering ? `${visible.length} / ${accounts.length}` : String(accounts.length)}
+        />
+        <Stat label="Total principal" value={formatMoney(totals.principal)} />
+        <Stat
+          label="Profit to date"
+          value={formatMoney(totals.earned)}
+          sub={`of ${formatMoney(totals.profit)} at maturity`}
+        />
+        <Stat label="Total at maturity" value={formatMoney(totals.principal + totals.profit)} />
+      </div>
+
+      <div className="card overflow-x-auto">
+        {loading ? (
+          <p className="p-6 text-slate-500">Loading…</p>
+        ) : banks.length === 0 ? (
+          <p className="p-6 text-slate-500">
+            Add a bank first on the <Link href="/banks/" className="underline">Banks</Link> page.
+          </p>
+        ) : visible.length === 0 ? (
+          <p className="p-6 text-slate-500">
+            {accounts.length === 0 ? "No savings accounts yet." : "No accounts match these filters."}
+          </p>
+        ) : (
+          <>
+          {/* Phones: one card per account */}
+          <ul className="divide-y divide-slate-100 sm:hidden">
+            {visible.map((a) => (
+              <li key={a.id} className="space-y-2 p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div>
+                    <p className="font-medium">
+                      {bankName[a.bankId] ?? "Unknown bank"}
+                      <HolderBadge name={a.holderName} className="ml-2" />
+                    </p>
+                    {a.accountNumber && (
+                      <p className="text-xs text-slate-500 tabular-nums">#{a.accountNumber}</p>
+                    )}
+                  </div>
+                  <p className="text-sm text-slate-500">
+                    {a.interestRate}% · {a.termMonths} mo
+                  </p>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-lg font-semibold tabular-nums">{formatMoney(a.originalAmount)}</p>
+                  <ProfitCell account={a} today={today} />
+                </div>
+                <p className="text-xs text-slate-500">
+                  {a.startDate} → {accountMaturity(a)}
+                  {a.note && ` · ${a.note}`}
+                </p>
+                <MaturityTag maturity={accountMaturity(a)} today={today} />
+                <div className="flex gap-2 pt-1">
+                  <button className="btn-secondary flex-1" onClick={() => setEditing(a)}>Edit</button>
+                  <button className="btn-danger flex-1" onClick={() => handleDelete(a)}>Delete</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <table className="hidden w-full text-sm sm:table">
+            <thead className="border-b border-slate-200 text-left text-slate-500">
+              <tr>
+                <th className="p-3 font-medium">Bank</th>
+                <th className="p-3 font-medium">Owner</th>
+                <th className="p-3 text-right font-medium">Original amount</th>
+                <th className="p-3 text-right font-medium">Rate</th>
+                <th className="p-3 font-medium">Term</th>
+                <th className="p-3 font-medium">Start → Maturity</th>
+                <th className="p-3 text-right font-medium">Profit to date</th>
+                <th className="p-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {visible.map((a) => (
+                <tr key={a.id}>
+                  <td className="p-3">
+                    <p className="font-medium">{bankName[a.bankId] ?? "Unknown bank"}</p>
+                    {a.accountNumber && (
+                      <p className="text-xs text-slate-500 tabular-nums">#{a.accountNumber}</p>
+                    )}
+                    {a.note && <p className="text-xs text-slate-500">{a.note}</p>}
+                  </td>
+                  <td className="p-3">
+                    <HolderBadge name={a.holderName} />
+                  </td>
+                  <td className="p-3 text-right tabular-nums">{formatMoney(a.originalAmount)}</td>
+                  <td className="p-3 text-right tabular-nums">{a.interestRate}%</td>
+                  <td className="p-3">{a.termMonths} mo</td>
+                  <td className="p-3 whitespace-nowrap tabular-nums">
+                    <p>
+                      {a.startDate} → {accountMaturity(a)}
+                    </p>
+                    <MaturityTag maturity={accountMaturity(a)} today={today} className="mt-1 block w-fit" />
+                  </td>
+                  <td className="p-3 text-right tabular-nums">
+                    <ProfitCell account={a} today={today} />
+                  </td>
+                  <td className="p-3">
+                    <div className="flex justify-end gap-2">
+                      <button className="btn-secondary" onClick={() => setEditing(a)}>Edit</button>
+                      <button className="btn-danger" onClick={() => handleDelete(a)}>Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </>
+        )}
+      </div>
+
+      {editing && (
+        <Modal
+          title={editing === "new" ? "Add savings account" : "Edit savings account"}
+          onClose={() => setEditing(null)}
+        >
+          <AccountForm
+            initial={editing === "new" ? undefined : editing}
+            banks={banks}
+            accounts={accounts}
+            holderNames={holderNames}
+            onCancel={() => setEditing(null)}
+            onSubmit={async (input) => {
+              if (editing === "new") await createAccount(user.uid, input);
+              else await updateAccount(editing.id, input);
+              setEditing(null);
+            }}
+          />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="card p-4">
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
+      {sub && <p className="mt-0.5 text-xs text-slate-500 tabular-nums">{sub}</p>}
+    </div>
+  );
+}
+
+/** Profit earned up to today, with the profit at maturity underneath. */
+function ProfitCell({ account: a, today }: { account: Account; today: string }) {
+  const { profit, days, totalDays, matured } = profitToDate(a, today);
+  return (
+    <div className="text-right tabular-nums">
+      <p className="font-medium text-emerald-700">+{formatMoney(profit)}</p>
+      <p className="text-xs text-slate-500">
+        {matured ? "Matured · " : `${days}/${totalDays} days · `}
+        {formatMoney(a.profitAmount)}
+        {a.profitOverridden && <span title="Entered manually"> ✎</span>}
+      </p>
+    </div>
+  );
+}
+
+/** "Me" for your own accounts, otherwise the real owner's name. */
+function HolderBadge({ name, className = "" }: { name?: string; className?: string }) {
+  const colors = name ? "bg-violet-100 text-violet-800" : "bg-slate-100 text-slate-600";
+  return (
+    <span
+      className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 align-middle text-xs font-normal ${colors} ${className}`}
+    >
+      {name || "Me"}
+    </span>
+  );
+}

@@ -1,0 +1,59 @@
+import { getMessaging, getToken, isSupported } from "firebase/messaging";
+import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { app, db } from "./firebase";
+
+/**
+ * Web Push public key ("VAPID key"). Not secret.
+ * Firebase console → Project settings → Cloud Messaging → Web Push certificates
+ * → Generate key pair, then paste the key here.
+ */
+export const VAPID_KEY = "";
+
+export type PushState =
+  | "unsupported" // browser can't do push, or this is the dev server
+  | "not-configured" // VAPID_KEY is empty
+  | "default" // not asked yet
+  | "denied" // user blocked notifications
+  | "granted";
+
+export async function pushState(): Promise<PushState> {
+  if (
+    process.env.NODE_ENV !== "production" ||
+    typeof window === "undefined" ||
+    !("Notification" in window) ||
+    !("serviceWorker" in navigator) ||
+    !(await isSupported())
+  ) {
+    return "unsupported";
+  }
+  if (!VAPID_KEY) return "not-configured";
+  return Notification.permission;
+}
+
+/**
+ * Gets this device's push token and stores it in deviceTokens/{token}.
+ * Asks for permission first when `ask` is true.
+ */
+export async function registerDevice(uid: string, ask: boolean): Promise<PushState> {
+  const state = await pushState();
+  if (state === "unsupported" || state === "not-configured" || state === "denied") return state;
+  if (state === "default") {
+    if (!ask) return state;
+    const result = await Notification.requestPermission();
+    if (result !== "granted") return result;
+  }
+
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const token = await getToken(getMessaging(app), {
+    vapidKey: VAPID_KEY,
+    serviceWorkerRegistration: registration,
+  });
+  await setDoc(doc(db, "deviceTokens", token), {
+    ownerId: uid,
+    token,
+    userAgent: navigator.userAgent.slice(0, 300),
+    updatedAt: serverTimestamp(),
+  });
+  return "granted";
+}

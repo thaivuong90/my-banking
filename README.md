@@ -1,0 +1,55 @@
+﻿# My Banking
+
+Personal savings-account tracker. Next.js (static export) + Firebase Auth (Google) + Firestore, hosted on Firebase Hosting.
+
+## Features
+- Banks: create, edit, delete (a bank with accounts can't be deleted).
+- Savings accounts: bank, account number (ID), original amount, annual interest rate, term (months), start date, profit amount.
+  - Amounts are typed and shown as `100.000.000`.
+  - **Profit to date** = `amount × rate% × days so far / 365`, counted from the start date to today (stops at maturity); recalculated live.
+  - **Profit at maturity** uses the full term in days; tick **Enter manually** to type the bank's actual figure (profit to date is then spread evenly over the term).
+  - Totals for principal, profit and amount at maturity, with a filter by bank.
+- Each signed-in user only sees their own data (enforced in `firestore.rules`).
+
+## Install on Android (PWA)
+1. Deploy (`npm run deploy`), then open https://my-banking-1503.web.app in Chrome on the phone.
+2. Menu ⋮ → **Install app** (or **Add to Home screen**).
+
+The service worker (`public/sw.js`) caches the app so it opens offline, and Firestore's offline cache keeps your data on the device; changes made offline sync on reconnect. The service worker only registers in production builds, so `npm run dev` is unaffected. When you change `sw.js`, bump `CACHE` in it.
+
+## Phone notifications (push)
+- `functions/dailyMaturityCheck`: every day at 08:00 Asia/Ho_Chi_Minh, creates due maturity notifications (same rules as the app: `maturityNotificationsFor` in `src/lib/profit.ts`, copied into `functions/src/shared/` at build).
+- `functions/sendPush`: on every new `notifications` document, sends a Web Push via FCM to the owner's `deviceTokens`; stale tokens are deleted.
+- `public/sw.js` shows the notification and opens the app on the account when tapped.
+
+One-time setup:
+1. Firebase console → **Usage and billing** → switch to the **Blaze** plan (needed for scheduled functions).
+2. Firebase console → Project settings → **Cloud Messaging** → Web Push certificates → **Generate key pair**; paste the key into `VAPID_KEY` in `src/lib/push.ts`.
+3. `cd functions && npm install`, then `npm run deploy` from the project root.
+4. On the phone: open the installed app → bell → **Turn on**, and allow notifications.
+
+Push only works on the deployed site (not `npm run dev`).
+
+## Firestore data
+- `banks/{id}`: `ownerId`, `name`, `createdAt`
+- `accounts/{id}`: `ownerId`, `bankId`, `accountNumber`, `holderName` (real owner; empty = yours), `originalAmount`, `interestRate`, `termMonths`, `startDate` (YYYY-MM-DD), `profitAmount`, `profitOverridden`, `maturityDate`, `maturityOverridden`, `note`, `createdAt`
+- `deviceTokens/{token}`: `ownerId`, `token`, `userAgent`, `updatedAt`.
+- `notifications/{id}`: `ownerId`, `message`, `read`, `type` (error | info | warning), `createdAt`, `readAt`. Maturity alerts use the id `{accountId}_{maturityDate}_due` (warning, 7 days before) or `_matured` (error, on/after maturity), are created automatically and deleted with their account.
+
+## One-time Firebase setup (console)
+1. **Authentication → Sign-in method → Google**: enable.
+2. **Firestore Database**: create the database (production mode).
+3. **Authentication → Settings → Authorized domains**: `localhost` and `my-banking-1503.web.app` are there by default.
+
+## Develop
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
+
+## Deploy
+```bash
+npx firebase login   # once
+npm run deploy       # builds to ./out, deploys Hosting + Firestore rules
+```
+Live at https://my-banking-1503.web.app

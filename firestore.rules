@@ -1,0 +1,80 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function ownsExisting() {
+      return signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+    function ownsIncoming() {
+      return signedIn() && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    function validBank() {
+      let d = request.resource.data;
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 100;
+    }
+
+    function validAccount() {
+      let d = request.resource.data;
+      return d.bankId is string
+        && exists(/databases/$(database)/documents/banks/$(d.bankId))
+        && get(/databases/$(database)/documents/banks/$(d.bankId)).data.ownerId == request.auth.uid
+        && d.accountNumber is string && d.accountNumber.size() > 0 && d.accountNumber.size() <= 50
+        && d.originalAmount is number && d.originalAmount > 0
+        && d.interestRate is number && d.interestRate >= 0
+        && d.termMonths is int && d.termMonths > 0
+        && d.startDate is string
+        && d.profitAmount is number && d.profitAmount >= 0
+        && d.profitOverridden is bool;
+    }
+
+    match /banks/{bankId} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming() && validBank();
+      allow update: if ownsExisting() && ownsIncoming() && validBank();
+    }
+
+    match /accounts/{accountId} {
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming() && validAccount();
+      allow update: if ownsExisting() && ownsIncoming() && validAccount();
+    }
+
+    // deviceTokens/{token}: phones/browsers that receive push notifications.
+    match /deviceTokens/{token} {
+      function validDevice() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(["ownerId", "token", "userAgent", "updatedAt"])
+          && d.token == token
+          && d.userAgent is string && d.userAgent.size() <= 300
+          && d.updatedAt == request.time;
+      }
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming() && validDevice();
+      allow update: if ownsExisting() && ownsIncoming() && validDevice();
+    }
+
+    // notifications/{id}: message, read, type, createdAt, readAt (+ ownerId)
+    match /notifications/{notificationId} {
+      function validNotification() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(["ownerId", "message", "read", "type", "createdAt", "readAt"])
+          && d.message is string && d.message.size() > 0 && d.message.size() <= 500
+          && d.read is bool
+          && d.type in ["error", "info", "warning"]
+          && d.createdAt == request.time;
+      }
+
+      allow read, delete: if ownsExisting();
+      allow create: if ownsIncoming() && validNotification();
+      // After creation only the read status may change.
+      allow update: if ownsExisting()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["read", "readAt"])
+        && request.resource.data.read is bool;
+    }
+  }
+}
