@@ -1,0 +1,52 @@
+name: Deploy to Firebase
+
+on:
+  push:
+    branches: [main]
+    # Changes that don't affect the website or the Firestore rules don't redeploy.
+    paths-ignore:
+      - "jobs/**"
+      - ".github/workflows/daily-check.yml"
+      - "**/*.md"
+  # Lets you deploy by hand: Actions tab → Deploy to Firebase → Run workflow.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two deploys at once; a newer push waits for the running one.
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build (static export to ./out)
+        run: npx next build
+
+      - name: Deploy hosting + Firestore rules
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          # The service account key only exists on the runner for this step.
+          KEY_FILE="$RUNNER_TEMP/firebase-key.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          npx firebase deploy --only hosting,firestore --project my-banking-1503 --non-interactive \
+            --message "GitHub ${GITHUB_SHA::7}: $(git log -1 --pretty=%s | head -c 80)"
+          rm -f "$KEY_FILE"

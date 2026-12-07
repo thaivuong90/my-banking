@@ -51,6 +51,9 @@ npm run dev        # http://localhost:3000
 ```
 
 ## Deploy
+**Automatic:** every push to `main` runs `.github/workflows/deploy.yml` (lint → build → `firebase deploy --only hosting,firestore`), using the `FIREBASE_SERVICE_ACCOUNT` secret. Pushes that only touch `jobs/`, the daily-check workflow or `*.md` files don't redeploy. Run it by hand from Actions → *Deploy to Firebase* → **Run workflow**.
+
+**Manual:**
 ```bash
 npx firebase login   # once
 npm run deploy       # builds to ./out, deploys Hosting + Firestore rules
