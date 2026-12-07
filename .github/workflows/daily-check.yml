@@ -6,6 +6,11 @@ on:
     - cron: "0 1 * * *"
   # Lets you run it by hand: Actions tab → Daily maturity check → Run workflow.
   workflow_dispatch:
+    inputs:
+      test_push:
+        description: "Only send a test notification to every registered phone"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,3 +33,4 @@ jobs:
       - run: npm run daily-check
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TEST_PUSH: ${{ inputs.test_push && '1' || '' }}

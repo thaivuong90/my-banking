@@ -27,6 +27,29 @@ if (!raw) {
 initializeApp({ credential: cert(JSON.parse(raw)) });
 const db = getFirestore();
 
+// TEST_PUSH=1: only send a test notification to every registered device.
+if (process.env.TEST_PUSH === "1") {
+  const devices = await db.collection("deviceTokens").get();
+  console.log(`Registered devices: ${devices.size}`);
+  if (devices.empty) {
+    console.log("No devices. Open the app on the phone → bell → Turn on → Allow.");
+    process.exit(0);
+  }
+  const owners = [...new Set(devices.docs.map((d) => d.get("ownerId") as string))];
+  let sent = 0;
+  for (const owner of owners) {
+    sent += await sendPush(owner, {
+      title: "My Banking test",
+      body: "Phone notifications are working.",
+      link: `${APP_URL}/`,
+      tag: "test",
+      type: "info",
+    });
+  }
+  console.log(`Test push: ${sent} of ${devices.size} device(s) accepted.`);
+  process.exit(0);
+}
+
 const today = todayIn(TIME_ZONE);
 const [accounts, banks] = await Promise.all([
   db.collection("accounts").get(),
