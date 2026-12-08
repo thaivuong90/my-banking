@@ -13,7 +13,8 @@
  *   FIREBASE_SERVICE_ACCOUNT  service account JSON (required)
  *   TELEGRAM_BOT_TOKEN        bot token from @BotFather (optional)
  *   TELEGRAM_CHAT_ID          your chat id with the bot (optional)
- * Set DRY_RUN=1 to only print what would happen, TEST_PUSH=1 to send a test.
+ * Set DRY_RUN=1 to only print what would happen, TEST_PUSH=1 to send a test,
+ * FORCE_SUMMARY=1 to send today's summary again.
  */
 import { cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
@@ -32,6 +33,8 @@ const APP_URL = "https://my-banking-1503.web.app";
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 const ALREADY_EXISTS = 6; // gRPC status from create() when the document exists
 const DRY_RUN = process.env.DRY_RUN === "1";
+/** FORCE_SUMMARY=1: send today's summary even if it was already sent (for testing). */
+const FORCE_SUMMARY = process.env.FORCE_SUMMARY === "1";
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID?.trim();
 const telegramOn = !!(TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID);
@@ -206,7 +209,7 @@ for (const [ownerId, items] of dueByOwner) {
   }
 
   const logRef = db.collection("pushLog").doc(`summary_${ownerId}_${today}`);
-  const log = (await logRef.get()).data() ?? {};
+  const log = FORCE_SUMMARY ? {} : ((await logRef.get()).data() ?? {});
 
   if (!log.pushedAt) {
     const sent = await sendPush(ownerId, {

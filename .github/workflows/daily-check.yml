@@ -1,17 +1,18 @@
 name: Daily maturity check
 
 on:
-  schedule:
-    # GitHub's schedules are best effort: runs at hh:00 are often delayed or
-    # dropped, so use odd minutes and a second run as a backup. Running twice
-    # is safe: nothing is created or pushed twice.
-    - cron: "17 0 * * *" # 07:17 in Vietnam
-    - cron: "17 3 * * *" # 10:17 in Vietnam (backup)
-  # Lets you run it by hand: Actions tab → Daily maturity check → Run workflow.
+  # Started every day at 07:15 (Asia/Ho_Chi_Minh) by cron-job.org through the
+  # GitHub API (POST …/actions/workflows/daily-check.yml/dispatches, {"ref":"main"}).
+  # GitHub's own `schedule:` trigger is not used: it proved unreliable here.
+  # You can also run it by hand: Actions tab → Daily maturity check → Run workflow.
   workflow_dispatch:
     inputs:
       test_push:
         description: "Only send a test notification (phones + Telegram)"
+        type: boolean
+        default: false
+      force_summary:
+        description: "Send today's summary again, even if it was already sent"
         type: boolean
         default: false
 
@@ -39,3 +40,4 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_PUSH: ${{ inputs.test_push && '1' || '' }}
+          FORCE_SUMMARY: ${{ inputs.force_summary && '1' || '' }}
