@@ -10,38 +10,80 @@ const links = [
   { href: "/banks/", label: "Banks" },
 ];
 
+function isActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname.startsWith(href.slice(0, -1));
+}
+
 export function Nav() {
   const pathname = usePathname();
   const { user } = useApp();
+
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-3">
-        <span className="font-semibold">My Banking</span>
-        <nav className="flex gap-1">
-          {links.map((l) => {
-            const active =
-              l.href === "/" ? pathname === "/" : pathname.startsWith(l.href.slice(0, -1));
-            return (
-              <Link
-                key={l.href}
-                href={l.href}
-                className={`rounded-md px-3 py-1.5 text-sm ${
-                  active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {l.label}
-              </Link>
-            );
-          })}
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+      {/* Row 1: brand, (tabs on wide screens), bell, sign out */}
+      <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+        <Link href="/" className="flex shrink-0 items-center gap-2">
+          {/* eslint-disable-next-line @next/next/no-img-element -- static export, tiny icon */}
+          <img src="/icons/icon-192.png" alt="" width={28} height={28} className="rounded-md" />
+          <span className="font-semibold text-slate-900">My Banking</span>
+        </Link>
+
+        <nav className="ml-4 hidden gap-1 sm:flex" aria-label="Main">
+          {links.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={isActive(pathname, l.href) ? "page" : undefined}
+              className={`rounded-md px-3 py-1.5 text-sm ${
+                isActive(pathname, l.href)
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {l.label}
+            </Link>
+          ))}
         </nav>
-        <div className="ml-auto flex items-center gap-3 text-sm text-slate-500">
-          <span className="hidden sm:inline">{user.email}</span>
+
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <span className="hidden max-w-48 truncate text-sm text-slate-500 md:inline" title={user.email ?? ""}>
+            {user.email}
+          </span>
           <MaturityBell />
-          <button className="btn-secondary" onClick={signOutUser}>
-            Sign out
+          <button
+            className="flex items-center gap-1.5 rounded-md p-2 text-sm text-slate-600 hover:bg-slate-100 sm:border sm:border-slate-300 sm:px-3 sm:py-1.5"
+            onClick={signOutUser}
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="2"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <path d="m16 17 5-5-5-5" />
+              <path d="M21 12H9" />
+            </svg>
+            <span className="hidden sm:inline">Sign out</span>
           </button>
         </div>
       </div>
+
+      {/* Row 2 (phones only): tabs across the full width */}
+      <nav className="grid grid-cols-2 border-t border-slate-100 sm:hidden" aria-label="Main">
+        {links.map((l) => (
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={isActive(pathname, l.href) ? "page" : undefined}
+            className={`border-b-2 py-2.5 text-center text-sm font-medium ${
+              isActive(pathname, l.href)
+                ? "border-slate-900 text-slate-900"
+                : "border-transparent text-slate-500"
+            }`}
+          >
+            {l.label}
+          </Link>
+        ))}
+      </nav>
     </header>
   );
 }

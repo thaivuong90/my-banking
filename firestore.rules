@@ -15,7 +15,12 @@ service cloud.firestore {
 
     function validBank() {
       let d = request.resource.data;
-      return d.name is string && d.name.size() > 0 && d.name.size() <= 100;
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 100
+        // Optional logo: "" (none), an https:// link, or a small image data URL.
+        && (!("logoUrl" in d) || (d.logoUrl is string && d.logoUrl.size() <= 150000
+          && (d.logoUrl == ""
+            || d.logoUrl.matches("https://[^\\s]+")
+            || d.logoUrl.matches("data:image/(webp|png|jpeg|gif);base64,[A-Za-z0-9+/=]+"))));
     }
 
     function validAccount() {

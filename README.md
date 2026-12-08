@@ -34,7 +34,7 @@ Test locally (never commit the key): `cd jobs && npm ci`, then set `FIREBASE_SER
 Push only works on the deployed site (not `npm run dev`).
 
 ## Firestore data
-- `banks/{id}`: `ownerId`, `name`, `createdAt`
+- `banks/{id}`: `ownerId`, `name`, `logoUrl` ("" = none, an https:// link, or an uploaded image resized to 128 px and stored as a data URL; Firebase Storage needs the Blaze plan, so it is not used), `createdAt`
 - `accounts/{id}`: `ownerId`, `bankId`, `accountNumber`, `holderName` (real owner; empty = yours), `originalAmount`, `interestRate`, `termMonths`, `startDate` (YYYY-MM-DD), `profitAmount`, `profitOverridden`, `maturityDate`, `maturityOverridden`, `note`, `createdAt`
 - `deviceTokens/{token}`: `ownerId`, `token`, `userAgent`, `updatedAt`.
 - `notifications/{id}`: `ownerId`, `message`, `read`, `type` (error | info | warning), `createdAt`, `readAt`. Maturity alerts use the id `{accountId}_{maturityDate}_due` (warning, 7 days before) or `_matured` (error, on/after maturity), are created automatically and deleted with their account.

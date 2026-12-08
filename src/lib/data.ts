@@ -12,6 +12,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import type {
@@ -62,6 +63,15 @@ export function createBank(uid: string, input: BankInput) {
   return settle(
     addDoc(banksCol, { ...input, ownerId: uid, createdAt: serverTimestamp() }),
   );
+}
+
+/** Adds several banks in one atomic write (Firestore allows up to 500 per batch). */
+export function createBanks(uid: string, inputs: BankInput[]) {
+  const batch = writeBatch(db);
+  for (const input of inputs.slice(0, 500)) {
+    batch.set(doc(banksCol), { ...input, ownerId: uid, createdAt: serverTimestamp() });
+  }
+  return settle(batch.commit());
 }
 
 export function updateBank(id: string, input: BankInput) {

@@ -2,6 +2,8 @@ export interface Bank {
   id: string;
   ownerId: string;
   name: string;
+  /** https:// link or a small image data URL (stored in Firestore, no Storage needed). "" = none. */
+  logoUrl?: string;
 }
 
 export interface Account {

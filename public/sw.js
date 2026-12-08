@@ -2,9 +2,9 @@
 // Only same-origin GET requests are handled; Firebase/Google traffic passes
 // straight through (Firestore has its own offline cache).
 
-const CACHE = "my-banking-v2";
+const CACHE = "my-banking-v3";
 
-// ---- Push notifications (sent by the sendPush Cloud Function) ----
+// ---- Push notifications (sent by jobs/daily-check.mts via GitHub Actions) ----
 // Messages are data-only: { title, body, link, tag, type }.
 self.addEventListener("push", (event) => {
   let data = {};
@@ -62,7 +62,9 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/__/")) return;
 
   // Hashed build files never change: cache first.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/bank-logos/")) {
     event.respondWith(
       caches.match(req).then(
         (hit) =>

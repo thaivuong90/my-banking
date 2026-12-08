@@ -13,6 +13,7 @@ import {
 } from "@/lib/profit";
 import type { Account, AccountInput, Bank } from "@/lib/types";
 import { MoneyInput } from "./MoneyInput";
+import { BankSelect } from "./BankSelect";
 
 
 
@@ -131,11 +132,7 @@ export function AccountForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
         <label className="label" htmlFor="bank">Bank</label>
-        <select id="bank" className="input" value={bankId} onChange={(e) => setBankId(e.target.value)}>
-          {banks.map((b) => (
-            <option key={b.id} value={b.id}>{b.name}</option>
-          ))}
-        </select>
+        <BankSelect id="bank" banks={banks} value={bankId} onChange={setBankId} />
       </div>
 
       <div>

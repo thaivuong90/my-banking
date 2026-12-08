@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { AccountForm } from "@/components/AccountForm";
 import { useApp } from "@/components/AppProvider";
+import { BankLogo } from "@/components/BankLogo";
+import { BankSelect } from "@/components/BankSelect";
 import { MaturityTag } from "@/components/MaturityBell";
 import { Modal } from "@/components/Modal";
 import { createAccount, deleteAccount, updateAccount } from "@/lib/data";
@@ -71,6 +73,10 @@ function AccountsPage() {
     () => Object.fromEntries(banks.map((b) => [b.id, b.name])),
     [banks],
   );
+  const bankLogo = useMemo(
+    () => Object.fromEntries(banks.map((b) => [b.id, b.logoUrl])),
+    [banks],
+  );
   const holderNames = useMemo(
     () =>
       [...new Set(accounts.map((a) => a.holderName).filter((n): n is string => !!n))].sort(
@@ -120,7 +126,7 @@ function AccountsPage() {
         </button>
       </div>
 
-      <div className="card grid grid-cols-2 gap-3 p-4 lg:grid-cols-5">
+      <div className="card grid grid-cols-2 gap-3 p-4 lg:grid-cols-5 [&>*]:min-w-0">
         <div className="col-span-2 lg:col-span-1">
           <label className="label" htmlFor="search">Account number</label>
           <input id="search" type="search" inputMode="numeric" className="input" placeholder="Search…"
@@ -128,12 +134,7 @@ function AccountsPage() {
         </div>
         <div>
           <label className="label" htmlFor="f-bank">Bank</label>
-          <select id="f-bank" className="input" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
-            <option value="">All banks</option>
-            {banks.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
-            ))}
-          </select>
+          <BankSelect id="f-bank" banks={banks} value={bankFilter} onChange={setBankFilter} allLabel="All banks" />
         </div>
         <div>
           <label className="label" htmlFor="f-owner">Owner</label>
@@ -169,7 +170,7 @@ function AccountsPage() {
         <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">{actionError ?? error}</p>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 [&>*]:min-w-0">
         <Stat
           label="Accounts"
           value={filtering ? `${visible.length} / ${accounts.length}` : String(accounts.length)}
@@ -202,9 +203,10 @@ function AccountsPage() {
               <li key={a.id} className="space-y-2 p-4">
                 <div className="flex items-baseline justify-between gap-2">
                   <div>
-                    <p className="font-medium">
+                    <p className="flex items-center gap-2 font-medium">
+                      <BankLogo name={bankName[a.bankId] ?? "?"} logoUrl={bankLogo[a.bankId]} size="sm" />
                       {bankName[a.bankId] ?? "Unknown bank"}
-                      <HolderBadge name={a.holderName} className="ml-2" />
+                      <HolderBadge name={a.holderName} />
                     </p>
                     {a.accountNumber && (
                       <p className="text-xs text-slate-500 tabular-nums">#{a.accountNumber}</p>
@@ -247,7 +249,10 @@ function AccountsPage() {
               {visible.map((a) => (
                 <tr key={a.id}>
                   <td className="p-3">
-                    <p className="font-medium">{bankName[a.bankId] ?? "Unknown bank"}</p>
+                    <p className="flex items-center gap-2 font-medium">
+                      <BankLogo name={bankName[a.bankId] ?? "?"} logoUrl={bankLogo[a.bankId]} size="sm" />
+                      {bankName[a.bankId] ?? "Unknown bank"}
+                    </p>
                     {a.accountNumber && (
                       <p className="text-xs text-slate-500 tabular-nums">#{a.accountNumber}</p>
                     )}

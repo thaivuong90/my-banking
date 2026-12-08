@@ -19,6 +19,7 @@ import {
 } from "@/lib/data";
 import type { NotificationType } from "@/lib/types";
 import { useApp } from "./AppProvider";
+import { BankLogo } from "./BankLogo";
 
 function whenText(daysLeft: number): string {
   if (daysLeft === 0) return "Matures today";
@@ -183,6 +184,9 @@ export function MaturityBell() {
   }
 
   const visibleNotes = shown.filter((n) => typeof n.message === "string");
+  const bankOfAccount = new Map(
+    accounts.map((a) => [a.id, banks.find((b) => b.id === a.bankId)]),
+  );
 
   return (
     <div ref={ref} className="relative">
@@ -283,6 +287,10 @@ export function MaturityBell() {
                   >
                     <span aria-hidden="true"
                       className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${TYPE_STYLE[n.type]?.dot ?? "bg-slate-400"} ${n.read ? "opacity-30" : ""}`} />
+                    {(() => {
+                      const bank = bankOfAccount.get(notificationAccountId(n.id));
+                      return bank ? <BankLogo name={bank.name} logoUrl={bank.logoUrl} size="sm" /> : null;
+                    })()}
                     <div className="min-w-0 flex-1">
                       <p className={`text-sm ${n.read ? "text-slate-600" : "font-semibold text-slate-900"}`}>
                         {n.message}
