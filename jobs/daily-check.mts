@@ -3,8 +3,11 @@
  *
  * 1. Creates the maturity notifications that are due today, using the same rules
  *    as the app (maturityNotificationsFor in src/lib/profit.ts).
- * 2. Sends each due, unread notification once to the phone (push) and once to
- *    Telegram, whoever created it. pushLog/{notificationId} records what went out.
+ * 2. Sends one daily summary of every account maturing within ALERT_DAYS_AHEAD
+ *    days or matured in the last ALERT_DAYS_AFTER days (read or not) to the
+ *    phone (push) and to Telegram. pushLog/summary_{owner}_{date} records it,
+ *    so later runs the same day don't send it again. Nothing is sent when no
+ *    account is in that window.
  *
  * Environment (GitHub Actions secrets, never committed):
  *   FIREBASE_SERVICE_ACCOUNT  service account JSON (required)
@@ -15,7 +18,15 @@
 import { cert, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
-import { maturityNotificationsFor, todayIn } from "../src/lib/profit.ts";
+import {
+  ALERT_DAYS_AFTER,
+  ALERT_DAYS_AHEAD,
+  accountMaturity,
+  dayDiff,
+  formatMoney,
+  maturityNotificationsFor,
+  todayIn,
+} from "../src/lib/profit.ts";
 
 const APP_URL = "https://my-banking-1503.web.app";
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
@@ -37,7 +48,7 @@ const db = getFirestore();
 // TEST_PUSH=1: only send a test notification to every registered device.
 if (process.env.TEST_PUSH === "1") {
   if (telegramOn) {
-    const ok = await sendTelegram("✅ Telegram notifications are working.", `${APP_URL}/`);
+    const ok = await sendTelegram("<b>My Banking</b>\n✅ Telegram notifications are working.", `${APP_URL}/`);
     console.log(`Test Telegram: ${ok ? "sent" : "FAILED"}.`);
   }
   const devices = await db.collection("deviceTokens").get();
@@ -68,33 +79,39 @@ const [accounts, banks] = await Promise.all([
 ]);
 const bankName = new Map(banks.docs.map((d) => [d.id, d.get("name") as string]));
 
+/** An account inside the alert window, for the daily summary. */
+interface Due {
+  bank: string;
+  number: string;
+  holder: string;
+  amount: number;
+  maturity: string;
+  daysLeft: number;
+}
+const dueByOwner = new Map<string, Due[]>();
 let created = 0;
-let telegrams = 0;
-let pushed = 0;
+
 for (const doc of accounts.docs) {
   const a = doc.data();
-  const notes = maturityNotificationsFor(
-    {
-      id: doc.id,
-      accountNumber: a.accountNumber,
-      holderName: a.holderName,
-      originalAmount: a.originalAmount,
-      startDate: a.startDate,
-      termMonths: a.termMonths,
-      maturityDate: a.maturityDate,
-    },
-    bankName.get(a.bankId) ?? "Unknown bank",
-    today,
-  );
+  const bank = bankName.get(a.bankId) ?? "Unknown bank";
+  const account = {
+    id: doc.id,
+    accountNumber: a.accountNumber,
+    holderName: a.holderName,
+    originalAmount: a.originalAmount,
+    startDate: a.startDate,
+    termMonths: a.termMonths,
+    maturityDate: a.maturityDate,
+  };
 
-  for (const n of notes) {
+  // 1. Bell notifications in the app: one per alert, created if missing.
+  for (const n of maturityNotificationsFor(account, bank, today)) {
     if (DRY_RUN) {
-      console.log(`[dry run] ${n.id}: ${n.type} - ${n.message}`);
+      console.log(`[dry run] bell ${n.id}: ${n.type}`);
       continue;
     }
-    const noteRef = db.collection("notifications").doc(n.id);
     try {
-      await noteRef.create({
+      await db.collection("notifications").doc(n.id).create({
         ownerId: a.ownerId,
         message: n.message,
         read: false,
@@ -106,57 +123,117 @@ for (const doc of accounts.docs) {
     } catch (e) {
       // Already created by the app or an earlier run.
       if ((e as { code?: number }).code !== ALREADY_EXISTS) throw e;
-      if ((await noteRef.get()).get("read") === true) continue; // already seen in the app
     }
+  }
 
-    // Send each notification once per channel, whoever created it. pushLog is
-    // only reachable with the service account (no client rule allows it).
-    // A channel that fails isn't logged, so it's retried on the next run.
-    const logRef = db.collection("pushLog").doc(n.id);
-    const log = (await logRef.get()).data() ?? {};
-    const link = a.accountNumber
-      ? `${APP_URL}/?search=${encodeURIComponent(a.accountNumber)}`
-      : `${APP_URL}/`;
+  // 2. Collect every account in the window for the daily summary (read or not).
+  const maturity = accountMaturity(account);
+  if (!maturity) continue;
+  const daysLeft = dayDiff(today, maturity);
+  if (daysLeft > ALERT_DAYS_AHEAD || daysLeft < -ALERT_DAYS_AFTER) continue;
+  const list = dueByOwner.get(a.ownerId) ?? [];
+  list.push({
+    bank,
+    number: a.accountNumber ?? "",
+    holder: a.holderName ?? "",
+    amount: a.originalAmount,
+    maturity,
+    daysLeft,
+  });
+  dueByOwner.set(a.ownerId, list);
+}
 
-    if (!log.pushedAt) {
-      const sent = await sendPush(a.ownerId, {
-        title: "My Banking",
-        body: n.message,
-        link,
-        tag: n.id,
-        type: n.type,
-      });
-      if (sent > 0) {
-        await logRef.set(
-          { ownerId: a.ownerId, pushedAt: FieldValue.serverTimestamp(), devices: sent },
-          { merge: true },
-        );
-        pushed++;
-      }
+// 3. One summary per owner per day, to the phone and to Telegram. The pushLog
+// entry summary_{owner}_{date} stops the backup runs from sending it again; a
+// channel that fails isn't recorded, so the next run retries it.
+let pushed = 0;
+let telegrams = 0;
+for (const [ownerId, items] of dueByOwner) {
+  const matured = items.filter((d) => d.daysLeft <= 0).sort((x, y) => y.daysLeft - x.daysLeft);
+  const soon = items.filter((d) => d.daysLeft > 0).sort((x, y) => x.daysLeft - y.daysLeft);
+  const total = items.reduce((t, d) => t + d.amount, 0);
+
+  const short = [
+    matured.length ? `${matured.length} matured` : "",
+    soon.length ? `${soon.length} maturing within ${ALERT_DAYS_AHEAD} days` : "",
+  ]
+    .filter(Boolean)
+    .join(", ") + ` · ${formatMoney(total)}`;
+
+  const line = (d: Due) =>
+    `• ${escapeHtml(d.bank)} #${escapeHtml(d.number)}${d.holder ? ` (${escapeHtml(d.holder)})` : ""}: ` +
+    `<b>${formatMoney(d.amount)}</b> — ${shortDate(d.maturity)} (${when(d.daysLeft)})`;
+  const html = [
+    `<b>My Banking</b> — ${shortDate(today)}`,
+    ...(matured.length ? ["", "🔴 <b>Matured</b>", ...matured.map(line)] : []),
+    ...(soon.length ? ["", `🟠 <b>Maturing within ${ALERT_DAYS_AHEAD} days</b>`, ...soon.map(line)] : []),
+    "",
+    `Total: <b>${formatMoney(total)}</b>`,
+  ].join("\n");
+
+  if (DRY_RUN) {
+    console.log(`[dry run] summary for ${items.length} account(s): ${short}`);
+    continue;
+  }
+
+  const logRef = db.collection("pushLog").doc(`summary_${ownerId}_${today}`);
+  const log = (await logRef.get()).data() ?? {};
+
+  if (!log.pushedAt) {
+    const sent = await sendPush(ownerId, {
+      title: "My Banking",
+      body: short,
+      link: `${APP_URL}/`,
+      tag: `summary-${today}`,
+      type: matured.length ? "error" : "warning",
+    });
+    if (sent > 0) {
+      await logRef.set({ ownerId, pushedAt: FieldValue.serverTimestamp(), devices: sent }, { merge: true });
+      pushed++;
     }
+  }
 
-    if (telegramOn && !log.telegramAt) {
-      const icon = n.type === "error" ? "🔴" : "🟠";
-      if (await sendTelegram(`${icon} ${n.message}`, link)) {
-        await logRef.set({ ownerId: a.ownerId, telegramAt: FieldValue.serverTimestamp() }, { merge: true });
-        telegrams++;
-      }
+  if (telegramOn && !log.telegramAt) {
+    if (await sendTelegram(html, `${APP_URL}/`)) {
+      await logRef.set({ ownerId, telegramAt: FieldValue.serverTimestamp() }, { merge: true });
+      telegrams++;
     }
   }
 }
-console.log(`Maturity check for ${today}: ${created} new notification(s), ${pushed} pushed, ${telegrams} sent to Telegram.`);
+console.log(
+  `Maturity check for ${today}: ${created} new bell notification(s); ` +
+    `${[...dueByOwner.values()].reduce((t, l) => t + l.length, 0)} account(s) in the summary; ` +
+    `summary pushed to ${pushed} owner(s), sent to Telegram ${telegrams} time(s).`,
+);
 
-/** Sends one message to the configured Telegram chat; returns true when Telegram accepted it. */
-async function sendTelegram(text: string, link: string): Promise<boolean> {
-  const escape = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function escapeHtml(t: string): string {
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** "2026-12-15" -> "15/12/2026" */
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+function when(daysLeft: number): string {
+  if (daysLeft === 0) return "today";
+  if (daysLeft === 1) return "tomorrow";
+  if (daysLeft > 1) return `in ${daysLeft} days`;
+  if (daysLeft === -1) return "1 day ago";
+  return `${-daysLeft} days ago`;
+}
+
+
+/** Sends an HTML message to the configured Telegram chat; returns true when Telegram accepted it. */
+async function sendTelegram(html: string, link: string): Promise<boolean> {
   try {
     const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: TELEGRAM_CHAT_ID,
-        text: `<b>My Banking</b>
-${escape(text)}`,
+        text: html,
         parse_mode: "HTML",
         disable_web_page_preview: true,
         reply_markup: { inline_keyboard: [[{ text: "Open in My Banking", url: link }]] },

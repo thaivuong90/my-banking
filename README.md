@@ -21,7 +21,7 @@ The service worker (`public/sw.js`) caches the app so it opens offline, and Fire
 No Firebase Blaze plan needed: the daily job runs on **GitHub Actions** (free).
 - `.github/workflows/daily-check.yml` runs `jobs/daily-check.mts` twice a day, 07:17 and 10:17 Asia/Ho_Chi_Minh (the second run is a backup; GitHub schedules are best effort), or on demand (Actions tab → *Daily maturity check* → **Run workflow**).
 - The job creates due maturity notifications (same rules as the app: `maturityNotificationsFor` in `src/lib/profit.ts`) and sends a Web Push via FCM to the owner's `deviceTokens`; stale tokens are deleted.
-- Each due, unread notification is pushed once, whoever created it (the private `pushLog` collection records what was sent).
+- Once a day it sends **one summary** of every account maturing within 7 days or matured in the last 7 days (read or not): a short push to the phone and the full list to Telegram. Nothing is sent when no account is in that window. `pushLog/summary_{owner}_{date}` (private, service account only) stops later runs that day from sending it again. The app's bell still gets one notification per alert.
 - `public/sw.js` shows the notification and opens the app on the account when tapped.
 
 One-time setup:
@@ -29,7 +29,7 @@ One-time setup:
 2. Firebase console → Project settings → **Service accounts** → **Generate new private key**. In GitHub → repo **Settings → Secrets and variables → Actions → New repository secret**: name `FIREBASE_SERVICE_ACCOUNT`, value = the whole JSON file. Then delete the downloaded file.
 3. On the phone: open the installed app → bell → **Turn on**, and allow notifications.
 
-Telegram (optional): the same alerts are also sent to a Telegram chat, once each.
+Telegram (optional): the daily summary is also sent to a Telegram chat.
 1. In Telegram, talk to **@BotFather** → `/newbot` → copy the bot token.
 2. Open your new bot and press **Start** (send it any message).
 3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy `"chat":{"id": …}`.
