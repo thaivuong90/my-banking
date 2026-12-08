@@ -29,6 +29,13 @@ One-time setup:
 2. Firebase console → Project settings → **Service accounts** → **Generate new private key**. In GitHub → repo **Settings → Secrets and variables → Actions → New repository secret**: name `FIREBASE_SERVICE_ACCOUNT`, value = the whole JSON file. Then delete the downloaded file.
 3. On the phone: open the installed app → bell → **Turn on**, and allow notifications.
 
+Telegram (optional): the same alerts are also sent to a Telegram chat, once each.
+1. In Telegram, talk to **@BotFather** → `/newbot` → copy the bot token.
+2. Open your new bot and press **Start** (send it any message).
+3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy `"chat":{"id": …}`.
+4. GitHub repo secrets: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+5. Actions → *Daily maturity check* → Run workflow with the test box ticked.
+
 Test locally (never commit the key): `cd jobs && npm ci`, then set `FIREBASE_SERVICE_ACCOUNT` to the JSON and `DRY_RUN=1`, and run `npm run daily-check`.
 
 Push only works on the deployed site (not `npm run dev`).

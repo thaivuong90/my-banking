@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       test_push:
-        description: "Only send a test notification to every registered phone"
+        description: "Only send a test notification (phones + Telegram)"
         type: boolean
         default: false
 
@@ -36,4 +36,6 @@ jobs:
       - run: npm run daily-check
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_PUSH: ${{ inputs.test_push && '1' || '' }}
