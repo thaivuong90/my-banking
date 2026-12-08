@@ -39,7 +39,7 @@ if (process.env.TEST_PUSH === "1") {
   let sent = 0;
   for (const owner of owners) {
     sent += await sendPush(owner, {
-      title: "My Banking test",
+      title: "My Banking",
       body: "Phone notifications are working.",
       link: `${APP_URL}/`,
       tag: "test",
@@ -106,7 +106,7 @@ for (const doc of accounts.docs) {
       ? `${APP_URL}/?search=${encodeURIComponent(a.accountNumber)}`
       : `${APP_URL}/`;
     const sent = await sendPush(a.ownerId, {
-      title: n.type === "error" ? "Savings matured" : "Savings maturing soon",
+      title: "My Banking",
       body: n.message,
       link,
       tag: n.id,
