@@ -9,7 +9,9 @@ import {
 } from "firebase/auth";
 import { createContext, useContext, useEffect, useState } from "react";
 import { auth, googleProvider } from "@/lib/firebase";
-import { subscribeAccounts, subscribeBanks, subscribeNotifications } from "@/lib/data";
+import { saveLanguage, subscribeAccounts, subscribeBanks, subscribeNotifications } from "@/lib/data";
+import { useT } from "@/lib/i18n";
+import { LanguageSwitch } from "./LanguageSwitch";
 import type { Account, AppNotification, Bank } from "@/lib/types";
 
 interface AppState {
@@ -67,8 +69,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user]);
 
+  // Remember the language in Firestore so the daily summary uses it too.
+  const { lang, t } = useT();
+  useEffect(() => {
+    if (user) saveLanguage(user.uid, lang).catch((e) => console.error("Saving language failed", e));
+  }, [user, lang]);
+
   if (user === undefined) {
-    return <p className="p-8 text-center text-slate-500">Loading…</p>;
+    return <p className="p-8 text-center text-slate-500">{t("loading")}</p>;
   }
 
   if (!user) return <SignIn />;
@@ -92,11 +100,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
 function SignIn() {
   const [error, setError] = useState<string | null>(null);
+  const { t } = useT();
   return (
     <div className="flex flex-1 items-center justify-center p-8">
-      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="relative w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <LanguageSwitch className="absolute right-3 top-3" />
         <h1 className="mb-2 text-2xl font-semibold">My Banking</h1>
-        <p className="mb-6 text-slate-500">Track your savings accounts.</p>
+        <p className="mb-6 text-slate-500">{t("signInSubtitle")}</p>
         <button
           className="btn-primary w-full"
           onClick={() =>
@@ -112,7 +122,7 @@ function SignIn() {
             })
           }
         >
-          Sign in with Google
+          {t("signInGoogle")}
         </button>
         {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
       </div>

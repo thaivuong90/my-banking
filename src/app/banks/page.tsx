@@ -7,30 +7,32 @@ import { BankImport } from "@/components/BankImport";
 import { BankLogo } from "@/components/BankLogo";
 import { Modal } from "@/components/Modal";
 import { createBank, createBanks, deleteBank, updateBank } from "@/lib/data";
+import { useT } from "@/lib/i18n";
 import type { Bank } from "@/lib/types";
 
 export default function BanksPage() {
   const { user, banks, accounts, loading, error } = useApp();
+  const { t, tError } = useT();
   const [editing, setEditing] = useState<Bank | "new" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
   async function handleDelete(bank: Bank) {
-    if (!confirm(`Delete bank "${bank.name}"?`)) return;
+    if (!confirm(t("confirmDeleteBank", { name: bank.name }))) return;
     setActionError(null);
     try {
       await deleteBank(user.uid, bank.id);
     } catch (e) {
-      setActionError((e as Error).message);
+      setActionError(tError(e));
     }
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-semibold">Banks</h1>
-        <button className="btn-secondary" onClick={() => setImporting(true)}>Add Vietnamese banks</button>
-        <button className="btn-primary" onClick={() => setEditing("new")}>Add bank</button>
+        <h1 className="mr-auto text-2xl font-semibold">{t("banksTitle")}</h1>
+        <button className="btn-secondary" onClick={() => setImporting(true)}>{t("addVnBanks")}</button>
+        <button className="btn-primary" onClick={() => setEditing("new")}>{t("addBank")}</button>
       </div>
 
       {(error || actionError) && (
@@ -39,11 +41,9 @@ export default function BanksPage() {
 
       <div className="card divide-y divide-slate-100">
         {loading ? (
-          <p className="p-6 text-slate-500">Loading…</p>
+          <p className="p-6 text-slate-500">{t("loading")}</p>
         ) : banks.length === 0 ? (
-          <p className="p-6 text-slate-500">
-            No banks yet. Use <b>Add Vietnamese banks</b> to pick from the list, or <b>Add bank</b> for any other.
-          </p>
+          <p className="p-6 text-slate-500">{t("noBanks")}</p>
         ) : (
           banks.map((bank) => {
             const count = accounts.filter((a) => a.bankId === bank.id).length;
@@ -53,11 +53,11 @@ export default function BanksPage() {
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{bank.name}</p>
                   <p className="text-sm text-slate-500">
-                    {count} savings account{count === 1 ? "" : "s"}
+                    {count === 1 ? t("accountCountOne") : t("accountCountMany", { n: count })}
                   </p>
                 </div>
-                <button className="btn-secondary" onClick={() => setEditing(bank)}>Edit</button>
-                <button className="btn-danger" onClick={() => handleDelete(bank)}>Delete</button>
+                <button className="btn-secondary" onClick={() => setEditing(bank)}>{t("edit")}</button>
+                <button className="btn-danger" onClick={() => handleDelete(bank)}>{t("delete")}</button>
               </div>
             );
           })
@@ -65,7 +65,7 @@ export default function BanksPage() {
       </div>
 
       {importing && (
-        <Modal title="Add Vietnamese banks" onClose={() => setImporting(false)}>
+        <Modal title={t("addVnBanks")} onClose={() => setImporting(false)}>
           <BankImport
             existing={banks}
             onCancel={() => setImporting(false)}
@@ -78,7 +78,7 @@ export default function BanksPage() {
       )}
 
       {editing && (
-        <Modal title={editing === "new" ? "Add bank" : "Edit bank"} onClose={() => setEditing(null)}>
+        <Modal title={editing === "new" ? t("addBank") : t("editBank")} onClose={() => setEditing(null)}>
           <BankForm
             initial={editing === "new" ? undefined : editing}
             existingNames={banks.map((b) => b.name)}

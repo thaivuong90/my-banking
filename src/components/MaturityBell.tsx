@@ -7,6 +7,7 @@ import {
   ALERT_DAYS_AHEAD,
   accountMaturity,
   dayDiff,
+  formatMoney,
   localToday,
   maturityNotificationsFor,
   notificationAccountId,
@@ -19,14 +20,15 @@ import {
 } from "@/lib/data";
 import type { NotificationType } from "@/lib/types";
 import { useApp } from "./AppProvider";
+import { formatDate, isMessageKey, useT, type I18n } from "@/lib/i18n";
 import { BankLogo } from "./BankLogo";
 
-function whenText(daysLeft: number): string {
-  if (daysLeft === 0) return "Matures today";
-  if (daysLeft === 1) return "Matures tomorrow";
-  if (daysLeft > 1) return `Matures in ${daysLeft} days`;
-  if (daysLeft === -1) return "Matured yesterday";
-  return `Matured ${-daysLeft} days ago`;
+function whenText(t: I18n["t"], daysLeft: number): string {
+  if (daysLeft === 0) return t("maturesToday");
+  if (daysLeft === 1) return t("maturesTomorrow");
+  if (daysLeft > 1) return t("maturesIn", { n: daysLeft });
+  if (daysLeft === -1) return t("maturedYesterday");
+  return t("maturedAgo", { n: -daysLeft });
 }
 
 function whenColor(daysLeft: number): string {
@@ -41,13 +43,14 @@ export function MaturityTag({ maturity, today, className = "" }: {
   today: string;
   className?: string;
 }) {
+  const { t } = useT();
   if (!maturity) return null;
   const daysLeft = dayDiff(today, maturity);
   if (daysLeft > ALERT_DAYS_AHEAD || daysLeft < -ALERT_DAYS_AFTER) return null;
   const bg = daysLeft < 0 ? "bg-red-50" : daysLeft <= 7 ? "bg-amber-50" : "bg-slate-100";
   return (
     <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${bg} ${whenColor(daysLeft)} ${className}`}>
-      {whenText(daysLeft)}
+      {whenText(t, daysLeft)}
     </span>
   );
 }
@@ -63,11 +66,12 @@ function formatTime(ms: number): string {
   if (!ms) return "";
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function MaturityBell() {
   const { user, accounts, banks, notifications, loaded } = useApp();
+  const { t, tError } = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -79,7 +83,7 @@ export function MaturityBell() {
 
   function mark(id: string, read: boolean) {
     setError(null);
-    setNotificationRead(id, read).catch((e: Error) => setError(e.message));
+    setNotificationRead(id, read).catch((e: Error) => setError(tError(e)));
   }
 
   // Keep the notifications collection in step with the accounts (rules in
@@ -123,6 +127,7 @@ export function MaturityBell() {
   // Phone (push) notifications: refresh this device's token on every visit,
   // so pushes keep arriving after the browser rotates it.
   const [push, setPush] = useState<PushState | "checking" | "working" | "error">("checking");
+  // A message key (translated when shown) or a raw error message.
   const [pushDetail, setPushDetail] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -150,7 +155,7 @@ export function MaturityBell() {
     registerDevice(user.uid, true)
       .then((state) => {
         setPush(state);
-        if (state === "default") setPushDetail("Permission was not granted. Tap Turn on and choose Allow.");
+        if (state === "default") setPushDetail(t("permissionNotGranted"));
       })
       .catch((e: Error) => {
         console.error("Push registration failed", e);
@@ -187,12 +192,25 @@ export function MaturityBell() {
   const bankOfAccount = new Map(
     accounts.map((a) => [a.id, banks.find((b) => b.id === a.bankId)]),
   );
+  // Maturity alerts are rebuilt in the current language from their id
+  // ({accountId}_{maturity}_{due|matured}); others show their stored text.
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  function messageOf(n: { id: string; message: string }): string {
+    const [accountId, maturity, kind] = n.id.split("_");
+    const a = accountById.get(accountId);
+    if (!a || !maturity || (kind !== "due" && kind !== "matured")) return n.message;
+    const bank = bankOfAccount.get(accountId)?.name ?? t("unknownBank");
+    const who = a.holderName ? ` (${a.holderName})` : "";
+    const name = `${bank} #${a.accountNumber ?? ""}${who}: ${formatMoney(a.originalAmount)}`;
+    return t(kind === "due" ? "msgDue" : "msgMatured", { name, date: formatDate(maturity) });
+  }
+  const detailText = pushDetail && isMessageKey(pushDetail) ? t(pushDetail) : pushDetail;
 
   return (
     <div ref={ref} className="relative">
       <button
         className="relative rounded-md p-2 text-slate-600 hover:bg-slate-100"
-        aria-label={`Notifications (${unread.length} unread)`}
+        aria-label={t("notificationsAria", { n: unread.length })}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -212,18 +230,18 @@ export function MaturityBell() {
         <div className="fixed inset-x-2 top-14 z-40 max-h-[70vh] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
           <div className="border-b border-slate-100 px-4 py-3">
             <div className="flex items-baseline justify-between gap-2">
-              <p className="font-semibold text-slate-900">Notifications</p>
+              <p className="font-semibold text-slate-900">{t("notifications")}</p>
               {unread.length > 0 && (
                 <button className="text-xs text-blue-600 hover:underline"
                   onClick={() => unread.forEach((n) => mark(n.id, true))}>
-                  Mark all as read
+                  {t("markAllRead")}
                 </button>
               )}
             </div>
             <div className="mt-2 flex gap-1 text-xs">
               {[
-                { label: `All (${notifications.length})`, value: false },
-                { label: `Unread (${unread.length})`, value: true },
+                { label: t("tabAll", { n: notifications.length }), value: false },
+                { label: t("tabUnread", { n: unread.length }), value: true },
               ].map((t) => (
                 <button key={t.label}
                   className={`rounded-full px-3 py-1 ${unreadOnly === t.value ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}
@@ -233,49 +251,45 @@ export function MaturityBell() {
               ))}
             </div>
             {push === "checking" && (
-              <p className="mt-3 text-xs text-slate-500">Checking phone notifications…</p>
+              <p className="mt-3 text-xs text-slate-500">{t("pushChecking")}</p>
             )}
             {(push === "default" || push === "working" || push === "error") && (
               <div className="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">
                 <div className="flex items-center justify-between gap-2">
                   <span>
-                    {push === "error"
-                      ? "Couldn't turn on phone notifications."
-                      : "Get phone notifications even when the app is closed."}
+                    {push === "error" ? t("pushError") : t("pushOffer")}
                   </span>
                   <button className="btn-primary shrink-0 px-3 py-1 text-xs" disabled={push === "working"}
                     onClick={turnOnPush}>
-                    {push === "working" ? "…" : push === "error" ? "Try again" : "Turn on"}
+                    {push === "working" ? "…" : push === "error" ? t("tryAgain") : t("turnOn")}
                   </button>
                 </div>
-                {pushDetail && <p className="mt-1 break-words text-red-700">{pushDetail}</p>}
+                {detailText && <p className="mt-1 break-words text-red-700">{detailText}</p>}
               </div>
             )}
             {push === "denied" && (
               <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                Phone notifications are blocked for this site. Allow them in the browser&apos;s site
-                settings (🔒 next to the address, or Android Settings → Apps → My Banking →
-                Notifications), then reopen the app.
+                {t("pushDenied")}
               </p>
             )}
             {push === "unsupported" && (
               <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                Phone notifications aren&apos;t available here. {pushDetail}
+                {t("pushUnsupported")} {detailText}
               </p>
             )}
             {push === "not-configured" && (
               <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                Phone notifications aren&apos;t set up yet (VAPID_KEY is empty in src/lib/push.ts).
+                {t("pushNotConfigured")}
               </p>
             )}
             {push === "granted" && (
-              <p className="mt-2 text-xs text-emerald-700">Phone notifications are on for this device.</p>
+              <p className="mt-2 text-xs text-emerald-700">{t("pushOn")}</p>
             )}
             {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
           </div>
           {visibleNotes.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-slate-500">
-              {unreadOnly && notifications.length > 0 ? "All caught up." : "No notifications."}
+              {unreadOnly && notifications.length > 0 ? t("allCaughtUp") : t("noNotifications")}
             </p>
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -293,10 +307,10 @@ export function MaturityBell() {
                     })()}
                     <div className="min-w-0 flex-1">
                       <p className={`text-sm ${n.read ? "text-slate-600" : "font-semibold text-slate-900"}`}>
-                        {n.message}
+                        {messageOf(n)}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        <span className={`font-medium uppercase ${TYPE_STYLE[n.type]?.label ?? ""}`}>{n.type}</span>
+                        <span className={`font-medium ${TYPE_STYLE[n.type]?.label ?? ""}`}>{t(`type_${n.type}`)}</span>
                         {" · "}
                         {formatTime(n.createdAt)}
                       </p>
@@ -304,8 +318,8 @@ export function MaturityBell() {
                   </button>
                   <button
                     className="shrink-0 px-3 text-slate-400 hover:text-slate-700"
-                    title={n.read ? "Mark as unread" : "Mark as read"}
-                    aria-label={n.read ? "Mark as unread" : "Mark as read"}
+                    title={n.read ? t("markUnread") : t("markRead")}
+                    aria-label={n.read ? t("markUnread") : t("markRead")}
                     onClick={() => mark(n.id, !n.read)}
                   >
                     {n.read ? (

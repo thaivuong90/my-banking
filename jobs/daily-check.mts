@@ -143,32 +143,61 @@ for (const doc of accounts.docs) {
   dueByOwner.set(a.ownerId, list);
 }
 
+type Lang = "en" | "vi";
+
+/** Summary texts in both app languages. */
+const TEXT = {
+  en: {
+    matured: "Matured",
+    soon: (n: number) => `Maturing within ${n} days`,
+    total: "Total",
+    open: "Open in My Banking",
+    shortMatured: (n: number) => `${n} matured`,
+    shortSoon: (n: number, days: number) => `${n} maturing within ${days} days`,
+    when: (d: number) =>
+      d === 0 ? "today" : d === 1 ? "tomorrow" : d > 1 ? `in ${d} days` : d === -1 ? "1 day ago" : `${-d} days ago`,
+  },
+  vi: {
+    matured: "Đã đáo hạn",
+    soon: (n: number) => `Sắp đáo hạn trong ${n} ngày`,
+    total: "Tổng",
+    open: "Mở My Banking",
+    shortMatured: (n: number) => `${n} sổ đã đáo hạn`,
+    shortSoon: (n: number, days: number) => `${n} sổ sắp đáo hạn trong ${days} ngày`,
+    when: (d: number) =>
+      d === 0 ? "hôm nay" : d === 1 ? "ngày mai" : d > 1 ? `còn ${d} ngày` : d === -1 ? "hôm qua" : `${-d} ngày trước`,
+  },
+} satisfies Record<Lang, unknown>;
+
 // 3. One summary per owner per day, to the phone and to Telegram. The pushLog
 // entry summary_{owner}_{date} stops the backup runs from sending it again; a
 // channel that fails isn't recorded, so the next run retries it.
 let pushed = 0;
 let telegrams = 0;
 for (const [ownerId, items] of dueByOwner) {
+  // The owner's language, chosen in the app (settings/{uid}); English by default.
+  const lang: Lang = (await db.collection("settings").doc(ownerId).get()).get("language") === "vi" ? "vi" : "en";
+  const T = TEXT[lang];
   const matured = items.filter((d) => d.daysLeft <= 0).sort((x, y) => y.daysLeft - x.daysLeft);
   const soon = items.filter((d) => d.daysLeft > 0).sort((x, y) => x.daysLeft - y.daysLeft);
   const total = items.reduce((t, d) => t + d.amount, 0);
 
   const short = [
-    matured.length ? `${matured.length} matured` : "",
-    soon.length ? `${soon.length} maturing within ${ALERT_DAYS_AHEAD} days` : "",
+    matured.length ? T.shortMatured(matured.length) : "",
+    soon.length ? T.shortSoon(soon.length, ALERT_DAYS_AHEAD) : "",
   ]
     .filter(Boolean)
     .join(", ") + ` · ${formatMoney(total)}`;
 
   const line = (d: Due) =>
     `• ${escapeHtml(d.bank)} #${escapeHtml(d.number)}${d.holder ? ` (${escapeHtml(d.holder)})` : ""}: ` +
-    `<b>${formatMoney(d.amount)}</b> — ${shortDate(d.maturity)} (${when(d.daysLeft)})`;
+    `<b>${formatMoney(d.amount)}</b> — ${shortDate(d.maturity)} (${T.when(d.daysLeft)})`;
   const html = [
     `<b>My Banking</b> — ${shortDate(today)}`,
-    ...(matured.length ? ["", "🔴 <b>Matured</b>", ...matured.map(line)] : []),
-    ...(soon.length ? ["", `🟠 <b>Maturing within ${ALERT_DAYS_AHEAD} days</b>`, ...soon.map(line)] : []),
+    ...(matured.length ? ["", `🔴 <b>${T.matured}</b>`, ...matured.map(line)] : []),
+    ...(soon.length ? ["", `🟠 <b>${T.soon(ALERT_DAYS_AHEAD)}</b>`, ...soon.map(line)] : []),
     "",
-    `Total: <b>${formatMoney(total)}</b>`,
+    `${T.total}: <b>${formatMoney(total)}</b>`,
   ].join("\n");
 
   if (DRY_RUN) {
@@ -194,7 +223,7 @@ for (const [ownerId, items] of dueByOwner) {
   }
 
   if (telegramOn && !log.telegramAt) {
-    if (await sendTelegram(html, `${APP_URL}/`)) {
+    if (await sendTelegram(html, `${APP_URL}/`, T.open)) {
       await logRef.set({ ownerId, telegramAt: FieldValue.serverTimestamp() }, { merge: true });
       telegrams++;
     }
@@ -216,17 +245,10 @@ function shortDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-function when(daysLeft: number): string {
-  if (daysLeft === 0) return "today";
-  if (daysLeft === 1) return "tomorrow";
-  if (daysLeft > 1) return `in ${daysLeft} days`;
-  if (daysLeft === -1) return "1 day ago";
-  return `${-daysLeft} days ago`;
-}
 
 
 /** Sends an HTML message to the configured Telegram chat; returns true when Telegram accepted it. */
-async function sendTelegram(html: string, link: string): Promise<boolean> {
+async function sendTelegram(html: string, link: string, button = "Open in My Banking"): Promise<boolean> {
   try {
     const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
@@ -236,7 +258,7 @@ async function sendTelegram(html: string, link: string): Promise<boolean> {
         text: html,
         parse_mode: "HTML",
         disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: [[{ text: "Open in My Banking", url: link }]] },
+        reply_markup: { inline_keyboard: [[{ text: button, url: link }]] },
       }),
     });
     const body = (await res.json()) as { ok: boolean; description?: string };

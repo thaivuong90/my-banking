@@ -49,6 +49,15 @@ service cloud.firestore {
       allow update: if ownsExisting() && ownsIncoming() && validAccount();
     }
 
+    // settings/{uid}: the user's preferences (language for the daily summary).
+    match /settings/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(["language", "updatedAt"])
+        && request.resource.data.language in ["en", "vi"]
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // deviceTokens/{token}: phones/browsers that receive push notifications.
     match /deviceTokens/{token} {
       function validDevice() {

@@ -4,19 +4,21 @@ export const LOGO_SIZE = 128;
 export const MAX_LOGO_BYTES = 150_000;
 
 /**
+ * Errors are thrown as message keys (eImage…) for the screen to translate.
+ *
  * Turns an uploaded image (PNG, JPG, WebP, GIF, SVG…) into a small WebP/PNG
  * data URL, at most LOGO_SIZE px on its longest side, to store on the bank.
  */
 export async function fileToLogoDataUrl(file: File): Promise<string> {
-  if (!file.type.startsWith("image/")) throw new Error("Please choose an image file.");
-  if (file.size > 10_000_000) throw new Error("That image is larger than 10 MB.");
+  if (!file.type.startsWith("image/")) throw new Error("eImageType");
+  if (file.size > 10_000_000) throw new Error("eImageBig");
 
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("This image could not be read."));
+      el.onerror = () => reject(new Error("eImageRead"));
       el.src = url;
     });
     // SVGs without a size report 0; draw them at full logo size.
@@ -27,14 +29,14 @@ export async function fileToLogoDataUrl(file: File): Promise<string> {
     canvas.width = Math.max(1, Math.round(w * scale));
     canvas.height = Math.max(1, Math.round(h * scale));
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("This browser can't process images.");
+    if (!ctx) throw new Error("eImageCanvas");
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
     // WebP keeps transparency and is small; older browsers fall back to PNG.
     let data = canvas.toDataURL("image/webp", 0.9);
     if (!data.startsWith("data:image/webp")) data = canvas.toDataURL("image/png");
-    if (data.length > MAX_LOGO_BYTES) throw new Error("The logo is too large after resizing.");
+    if (data.length > MAX_LOGO_BYTES) throw new Error("eLogoTooLarge");
     return data;
   } finally {
     URL.revokeObjectURL(url);

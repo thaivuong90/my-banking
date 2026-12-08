@@ -40,6 +40,13 @@ async function settle(write: Promise<unknown>): Promise<void> {
   await Promise.race([write, new Promise((r) => setTimeout(r, 3000))]);
 }
 
+/* ---------- Settings ---------- */
+
+/** settings/{uid}: the user's language, read by the daily summary job. */
+export function saveLanguage(uid: string, language: "en" | "vi") {
+  return settle(setDoc(doc(db, "settings", uid), { language, updatedAt: serverTimestamp() }));
+}
+
 /* ---------- Banks ---------- */
 
 export function subscribeBanks(
@@ -89,9 +96,8 @@ export async function deleteBank(uid: string, id: string) {
     ),
   );
   if (!used.empty) {
-    throw new Error(
-      "This bank still has savings accounts. Delete or move them first.",
-    );
+    // A message key: the screen translates it (see i18n.tsx).
+    throw new Error("eBankHasAccounts");
   }
   await settle(deleteDoc(doc(db, "banks", id)));
 }

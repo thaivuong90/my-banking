@@ -4,11 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOutUser, useApp } from "./AppProvider";
 import { MaturityBell } from "./MaturityBell";
+import { LanguageSwitch } from "./LanguageSwitch";
+import { useT } from "@/lib/i18n";
 
 const links = [
-  { href: "/", label: "Savings accounts" },
-  { href: "/banks/", label: "Banks" },
-];
+  { href: "/", label: "navAccounts" },
+  { href: "/banks/", label: "navBanks" },
+] as const;
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href.slice(0, -1));
@@ -17,6 +19,7 @@ function isActive(pathname: string, href: string) {
 export function Nav() {
   const pathname = usePathname();
   const { user } = useApp();
+  const { t } = useT();
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -40,12 +43,13 @@ export function Nav() {
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >
-              {l.label}
+              {t(l.label)}
             </Link>
           ))}
         </nav>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <LanguageSwitch className="mr-1" />
           <span className="hidden max-w-48 truncate text-sm text-slate-500 md:inline" title={user.email ?? ""}>
             {user.email}
           </span>
@@ -53,8 +57,8 @@ export function Nav() {
           <button
             className="flex items-center gap-1.5 rounded-md p-2 text-sm text-slate-600 hover:bg-slate-100 sm:border sm:border-slate-300 sm:px-3 sm:py-1.5"
             onClick={signOutUser}
-            title="Sign out"
-            aria-label="Sign out"
+            title={t("signOut")}
+            aria-label={t("signOut")}
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="2"
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -62,7 +66,7 @@ export function Nav() {
               <path d="m16 17 5-5-5-5" />
               <path d="M21 12H9" />
             </svg>
-            <span className="hidden sm:inline">Sign out</span>
+            <span className="hidden sm:inline">{t("signOut")}</span>
           </button>
         </div>
       </div>
@@ -80,7 +84,7 @@ export function Nav() {
                 : "border-transparent text-slate-500"
             }`}
           >
-            {l.label}
+            {t(l.label)}
           </Link>
         ))}
       </nav>

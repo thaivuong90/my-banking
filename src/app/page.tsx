@@ -17,6 +17,7 @@ import {
   normalizeNumber,
   profitToDate,
 } from "@/lib/profit";
+import { formatDate, useT } from "@/lib/i18n";
 import type { Account } from "@/lib/types";
 
 /** Owner filter value for accounts that are your own (no holder name). */
@@ -33,6 +34,7 @@ export default function Page() {
 
 function AccountsPage() {
   const { user, banks, accounts, notifications, loading, error } = useApp();
+  const { t, tError } = useT();
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const [bankFilter, setBankFilter] = useState("");
   const [holderFilter, setHolderFilter] = useState("");
@@ -105,7 +107,7 @@ function AccountsPage() {
   );
 
   async function handleDelete(account: Account) {
-    if (!confirm(`Delete this savings account at ${bankName[account.bankId] ?? "unknown bank"}?`)) return;
+    if (!confirm(t("confirmDeleteAccount", { bank: bankName[account.bankId] ?? t("unknownBank") }))) return;
     setActionError(null);
     try {
       await deleteAccount(
@@ -113,55 +115,53 @@ function AccountsPage() {
         notifications.filter((n) => n.id.startsWith(`${account.id}_`)).map((n) => n.id),
       );
     } catch (e) {
-      setActionError((e as Error).message);
+      setActionError(tError(e));
     }
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-2xl font-semibold">Savings accounts</h1>
+        <h1 className="mr-auto text-2xl font-semibold">{t("accountsTitle")}</h1>
         <button className="btn-primary" disabled={banks.length === 0} onClick={() => setEditing("new")}>
-          Add account
+          {t("addAccount")}
         </button>
       </div>
 
       <div className="card grid grid-cols-2 gap-3 p-4 lg:grid-cols-5 [&>*]:min-w-0">
         <div className="col-span-2 lg:col-span-1">
-          <label className="label" htmlFor="search">Account number</label>
-          <input id="search" type="search" inputMode="numeric" className="input" placeholder="Search…"
+          <label className="label" htmlFor="search">{t("accountNumber")}</label>
+          <input id="search" type="search" inputMode="numeric" className="input" placeholder={t("searchPlaceholder")}
             value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <div>
-          <label className="label" htmlFor="f-bank">Bank</label>
-          <BankSelect id="f-bank" banks={banks} value={bankFilter} onChange={setBankFilter} allLabel="All banks" />
+          <label className="label" htmlFor="f-bank">{t("bank")}</label>
+          <BankSelect id="f-bank" banks={banks} value={bankFilter} onChange={setBankFilter} allLabel={t("allBanks")} />
         </div>
         <div>
-          <label className="label" htmlFor="f-owner">Owner</label>
+          <label className="label" htmlFor="f-owner">{t("owner")}</label>
           <select id="f-owner" className="input" value={holderFilter} onChange={(e) => setHolderFilter(e.target.value)}>
-            <option value="">All owners</option>
-            <option value={ME}>Me</option>
+            <option value="">{t("allOwners")}</option>
+            <option value={ME}>{t("me")}</option>
             {holderNames.map((n) => (
               <option key={n} value={n}>{n}</option>
             ))}
           </select>
         </div>
         <div>
-          <label className="label" htmlFor="f-from">Start from</label>
+          <label className="label" htmlFor="f-from">{t("startFrom")}</label>
           <input id="f-from" type="date" className="input" max={startTo || undefined}
             value={startFrom} onChange={(e) => setStartFrom(e.target.value)} />
         </div>
         <div>
-          <label className="label" htmlFor="f-to">Start to</label>
+          <label className="label" htmlFor="f-to">{t("startTo")}</label>
           <input id="f-to" type="date" className="input" min={startFrom || undefined}
             value={startTo} onChange={(e) => setStartTo(e.target.value)} />
         </div>
         {filtering && (
           <div className="col-span-2 flex items-center justify-between text-sm text-slate-500 lg:col-span-5">
-            <span>
-              Showing {visible.length} of {accounts.length} accounts
-            </span>
-            <button className="underline" onClick={clearFilters}>Clear filters</button>
+            <span>{t("showingOf", { shown: visible.length, total: accounts.length })}</span>
+            <button className="underline" onClick={clearFilters}>{t("clearFilters")}</button>
           </div>
         )}
       </div>
@@ -172,28 +172,30 @@ function AccountsPage() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 [&>*]:min-w-0">
         <Stat
-          label="Accounts"
+          label={t("statAccounts")}
           value={filtering ? `${visible.length} / ${accounts.length}` : String(accounts.length)}
         />
-        <Stat label="Total principal" value={formatMoney(totals.principal)} />
+        <Stat label={t("statPrincipal")} value={formatMoney(totals.principal)} />
         <Stat
-          label="Profit to date"
+          label={t("statProfitToDate")}
           value={formatMoney(totals.earned)}
-          sub={`of ${formatMoney(totals.profit)} at maturity`}
+          sub={t("statProfitSub", { amount: formatMoney(totals.profit) })}
         />
-        <Stat label="Total at maturity" value={formatMoney(totals.principal + totals.profit)} />
+        <Stat label={t("statAtMaturity")} value={formatMoney(totals.principal + totals.profit)} />
       </div>
 
       <div className="card overflow-x-auto">
         {loading ? (
-          <p className="p-6 text-slate-500">Loading…</p>
+          <p className="p-6 text-slate-500">{t("loading")}</p>
         ) : banks.length === 0 ? (
           <p className="p-6 text-slate-500">
-            Add a bank first on the <Link href="/banks/" className="underline">Banks</Link> page.
+            {t("addBankFirstBefore")}
+            <Link href="/banks/" className="underline">{t("navBanks")}</Link>
+            {t("addBankFirstAfter")}
           </p>
         ) : visible.length === 0 ? (
           <p className="p-6 text-slate-500">
-            {accounts.length === 0 ? "No savings accounts yet." : "No accounts match these filters."}
+            {accounts.length === 0 ? t("noAccounts") : t("noMatch")}
           </p>
         ) : (
           <>
@@ -205,7 +207,7 @@ function AccountsPage() {
                   <div>
                     <p className="flex items-center gap-2 font-medium">
                       <BankLogo name={bankName[a.bankId] ?? "?"} logoUrl={bankLogo[a.bankId]} size="sm" />
-                      {bankName[a.bankId] ?? "Unknown bank"}
+                      {bankName[a.bankId] ?? t("unknownBank")}
                       <HolderBadge name={a.holderName} />
                     </p>
                     {a.accountNumber && (
@@ -213,7 +215,7 @@ function AccountsPage() {
                     )}
                   </div>
                   <p className="text-sm text-slate-500">
-                    {a.interestRate}% · {a.termMonths} mo
+                    {a.interestRate}% · {t("monthsShort", { n: a.termMonths })}
                   </p>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
@@ -221,13 +223,13 @@ function AccountsPage() {
                   <ProfitCell account={a} today={today} />
                 </div>
                 <p className="text-xs text-slate-500">
-                  {a.startDate} → {accountMaturity(a)}
+                  {formatDate(a.startDate)} → {formatDate(accountMaturity(a))}
                   {a.note && ` · ${a.note}`}
                 </p>
                 <MaturityTag maturity={accountMaturity(a)} today={today} />
                 <div className="flex gap-2 pt-1">
-                  <button className="btn-secondary flex-1" onClick={() => setEditing(a)}>Edit</button>
-                  <button className="btn-danger flex-1" onClick={() => handleDelete(a)}>Delete</button>
+                  <button className="btn-secondary flex-1" onClick={() => setEditing(a)}>{t("edit")}</button>
+                  <button className="btn-danger flex-1" onClick={() => handleDelete(a)}>{t("delete")}</button>
                 </div>
               </li>
             ))}
@@ -235,13 +237,13 @@ function AccountsPage() {
           <table className="hidden w-full text-sm sm:table">
             <thead className="border-b border-slate-200 text-left text-slate-500">
               <tr>
-                <th className="p-3 font-medium">Bank</th>
-                <th className="p-3 font-medium">Owner</th>
-                <th className="p-3 text-right font-medium">Original amount</th>
-                <th className="p-3 text-right font-medium">Rate</th>
-                <th className="p-3 font-medium">Term</th>
-                <th className="p-3 font-medium">Start → Maturity</th>
-                <th className="p-3 text-right font-medium">Profit to date</th>
+                <th className="p-3 font-medium">{t("bank")}</th>
+                <th className="p-3 font-medium">{t("owner")}</th>
+                <th className="p-3 text-right font-medium">{t("colOriginal")}</th>
+                <th className="p-3 text-right font-medium">{t("colRate")}</th>
+                <th className="p-3 font-medium">{t("colTerm")}</th>
+                <th className="p-3 font-medium">{t("colDates")}</th>
+                <th className="p-3 text-right font-medium">{t("colProfit")}</th>
                 <th className="p-3" />
               </tr>
             </thead>
@@ -251,7 +253,7 @@ function AccountsPage() {
                   <td className="p-3">
                     <p className="flex items-center gap-2 font-medium">
                       <BankLogo name={bankName[a.bankId] ?? "?"} logoUrl={bankLogo[a.bankId]} size="sm" />
-                      {bankName[a.bankId] ?? "Unknown bank"}
+                      {bankName[a.bankId] ?? t("unknownBank")}
                     </p>
                     {a.accountNumber && (
                       <p className="text-xs text-slate-500 tabular-nums">#{a.accountNumber}</p>
@@ -263,10 +265,10 @@ function AccountsPage() {
                   </td>
                   <td className="p-3 text-right tabular-nums">{formatMoney(a.originalAmount)}</td>
                   <td className="p-3 text-right tabular-nums">{a.interestRate}%</td>
-                  <td className="p-3">{a.termMonths} mo</td>
+                  <td className="p-3 whitespace-nowrap">{t("monthsShort", { n: a.termMonths })}</td>
                   <td className="p-3 whitespace-nowrap tabular-nums">
                     <p>
-                      {a.startDate} → {accountMaturity(a)}
+                      {formatDate(a.startDate)} → {formatDate(accountMaturity(a))}
                     </p>
                     <MaturityTag maturity={accountMaturity(a)} today={today} className="mt-1 block w-fit" />
                   </td>
@@ -275,8 +277,8 @@ function AccountsPage() {
                   </td>
                   <td className="p-3">
                     <div className="flex justify-end gap-2">
-                      <button className="btn-secondary" onClick={() => setEditing(a)}>Edit</button>
-                      <button className="btn-danger" onClick={() => handleDelete(a)}>Delete</button>
+                      <button className="btn-secondary" onClick={() => setEditing(a)}>{t("edit")}</button>
+                      <button className="btn-danger" onClick={() => handleDelete(a)}>{t("delete")}</button>
                     </div>
                   </td>
                 </tr>
@@ -289,7 +291,7 @@ function AccountsPage() {
 
       {editing && (
         <Modal
-          title={editing === "new" ? "Add savings account" : "Edit savings account"}
+          title={editing === "new" ? t("addAccountTitle") : t("editAccountTitle")}
           onClose={() => setEditing(null)}
         >
           <AccountForm
@@ -322,14 +324,16 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 
 /** Profit earned up to today, with the profit at maturity underneath. */
 function ProfitCell({ account: a, today }: { account: Account; today: string }) {
+  const { t } = useT();
   const { profit, days, totalDays, matured } = profitToDate(a, today);
   return (
     <div className="text-right tabular-nums">
       <p className="font-medium text-emerald-700">+{formatMoney(profit)}</p>
       <p className="text-xs text-slate-500">
-        {matured ? "Matured · " : `${days}/${totalDays} days · `}
+        {matured ? t("matured") : t("daysProgress", { days, total: totalDays })}
+        {" · "}
         {formatMoney(a.profitAmount)}
-        {a.profitOverridden && <span title="Entered manually"> ✎</span>}
+        {a.profitOverridden && <span title={t("enteredManually")}> ✎</span>}
       </p>
     </div>
   );
@@ -337,12 +341,13 @@ function ProfitCell({ account: a, today }: { account: Account; today: string }) 
 
 /** "Me" for your own accounts, otherwise the real owner's name. */
 function HolderBadge({ name, className = "" }: { name?: string; className?: string }) {
+  const { t } = useT();
   const colors = name ? "bg-violet-100 text-violet-800" : "bg-slate-100 text-slate-600";
   return (
     <span
       className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 align-middle text-xs font-normal ${colors} ${className}`}
     >
-      {name || "Me"}
+      {name || t("me")}
     </span>
   );
 }

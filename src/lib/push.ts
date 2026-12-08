@@ -1,6 +1,7 @@
 import { getMessaging, getToken, isSupported } from "firebase/messaging";
 import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { app, db } from "./firebase";
+import type { MessageKey } from "./i18n";
 
 /**
  * Web Push public key ("VAPID key"). Not secret.
@@ -16,19 +17,17 @@ export type PushState =
   | "denied" // user blocked notifications
   | "granted";
 
-/** Why push can't work here, or null when it can. */
-export async function unsupportedReason(): Promise<string | null> {
-  if (process.env.NODE_ENV !== "production") return "Push only works on the deployed site, not npm run dev.";
-  if (typeof window === "undefined") return "Not running in a browser.";
-  if (!window.isSecureContext) return "The page must be opened over https.";
-  if (!("serviceWorker" in navigator)) return "This browser has no service worker support (private/incognito mode?).";
+/** Why push can't work here (a message key for i18n), or null when it can. */
+export async function unsupportedReason(): Promise<MessageKey | null> {
+  if (process.env.NODE_ENV !== "production") return "pushDev";
+  if (typeof window === "undefined") return "pushNotBrowser";
+  if (!window.isSecureContext) return "pushHttps";
+  if (!("serviceWorker" in navigator)) return "pushNoSw";
   if (!("Notification" in window)) {
-    return /iPhone|iPad/.test(navigator.userAgent)
-      ? "On iPhone, add the app to the Home Screen first (iOS 16.4+), then open it from there."
-      : "This browser doesn't support notifications.";
+    return /iPhone|iPad/.test(navigator.userAgent) ? "pushIphone" : "pushNoNotif";
   }
-  if (!("PushManager" in window)) return "This browser doesn't support push messages.";
-  if (!(await isSupported())) return "Firebase Messaging isn't supported in this browser.";
+  if (!("PushManager" in window)) return "pushNoPushManager";
+  if (!(await isSupported())) return "pushFcmUnsupported";
   return null;
 }
 

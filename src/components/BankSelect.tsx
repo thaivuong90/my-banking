@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bankKey, findKnownBank } from "@/lib/bankLogos";
 import type { Bank } from "@/lib/types";
+import { useT } from "@/lib/i18n";
 import { BankLogo } from "./BankLogo";
 
 /**
@@ -17,7 +18,7 @@ export function BankSelect({
   onChange,
   id,
   allLabel,
-  placeholder = "Choose a bank",
+  placeholder,
   className = "",
 }: {
   banks: Bank[];
@@ -28,6 +29,7 @@ export function BankSelect({
   placeholder?: string;
   className?: string;
 }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -158,7 +160,7 @@ export function BankSelect({
             <span className="min-w-0 flex-1 truncate">{selected.name}</span>
           </>
         ) : (
-          <span className="min-w-0 flex-1 truncate text-slate-500">{allLabel ?? placeholder}</span>
+          <span className="min-w-0 flex-1 truncate text-slate-500">{allLabel ?? placeholder ?? t("chooseBank")}</span>
         )}
         <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-slate-400" fill="currentColor" aria-hidden="true">
           <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
@@ -180,7 +182,7 @@ export function BankSelect({
             <input
               className="input"
               type="search"
-              placeholder="Search bank…"
+              placeholder={t("searchBank")}
               autoFocus
               role="combobox"
               aria-expanded="true"
@@ -195,7 +197,7 @@ export function BankSelect({
             />
           </div>
           <ul ref={listRef} id={listId} role="listbox" className="flex-1 overflow-y-auto py-1">
-            {options.length === 0 && <li className="px-3 py-3 text-center text-sm text-slate-500">No bank matches.</li>}
+            {options.length === 0 && <li className="px-3 py-3 text-center text-sm text-slate-500">{t("noBankMatch")}</li>}
             {options.map((o, i) => (
               <li
                 key={o.id || "__all"}
