@@ -2,8 +2,11 @@ name: Daily maturity check
 
 on:
   schedule:
-    # 01:00 UTC = 08:00 in Vietnam. GitHub may start scheduled runs a few minutes late.
-    - cron: "0 1 * * *"
+    # GitHub's schedules are best effort: runs at hh:00 are often delayed or
+    # dropped, so use odd minutes and a second run as a backup. Running twice
+    # is safe: nothing is created or pushed twice.
+    - cron: "17 0 * * *" # 07:17 in Vietnam
+    - cron: "17 3 * * *" # 10:17 in Vietnam (backup)
   # Lets you run it by hand: Actions tab → Daily maturity check → Run workflow.
   workflow_dispatch:
     inputs:

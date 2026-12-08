@@ -80,8 +80,9 @@ for (const doc of accounts.docs) {
       console.log(`[dry run] ${n.id}: ${n.type} - ${n.message}`);
       continue;
     }
+    const noteRef = db.collection("notifications").doc(n.id);
     try {
-      await db.collection("notifications").doc(n.id).create({
+      await noteRef.create({
         ownerId: a.ownerId,
         message: n.message,
         read: false,
@@ -89,26 +90,36 @@ for (const doc of accounts.docs) {
         createdAt: FieldValue.serverTimestamp(),
         readAt: null,
       });
+      created++;
     } catch (e) {
-      // Already created by the app or an earlier run: it was seen already.
-      if ((e as { code?: number }).code === ALREADY_EXISTS) continue;
-      throw e;
+      // Already created by the app or an earlier run.
+      if ((e as { code?: number }).code !== ALREADY_EXISTS) throw e;
+      if ((await noteRef.get()).get("read") === true) continue; // already seen in the app
     }
-    created++;
+
+    // Push each notification once, whoever created it. pushLog is only
+    // reachable with the service account (no client rule allows it).
+    const logRef = db.collection("pushLog").doc(n.id);
+    if ((await logRef.get()).exists) continue;
 
     const link = a.accountNumber
       ? `${APP_URL}/?search=${encodeURIComponent(a.accountNumber)}`
       : `${APP_URL}/`;
-    pushed += await sendPush(a.ownerId, {
+    const sent = await sendPush(a.ownerId, {
       title: n.type === "error" ? "Savings matured" : "Savings maturing soon",
       body: n.message,
       link,
       tag: n.id,
       type: n.type,
     });
+    // Not logged when no device got it, so it's retried on the next run.
+    if (sent > 0) {
+      await logRef.set({ ownerId: a.ownerId, pushedAt: FieldValue.serverTimestamp(), devices: sent });
+      pushed++;
+    }
   }
 }
-console.log(`Maturity check for ${today}: ${created} new notification(s), ${pushed} push(es) sent.`);
+console.log(`Maturity check for ${today}: ${created} new notification(s), ${pushed} pushed.`);
 
 /** Sends a data-only push to every device of the owner; returns how many were delivered. */
 async function sendPush(ownerId: string, data: Record<string, string>): Promise<number> {

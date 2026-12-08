@@ -1,4 +1,4 @@
-﻿# My Banking
+# My Banking
 
 Personal savings-account tracker. Next.js (static export) + Firebase Auth (Google) + Firestore, hosted on Firebase Hosting.
 
@@ -19,9 +19,9 @@ The service worker (`public/sw.js`) caches the app so it opens offline, and Fire
 
 ## Phone notifications (push)
 No Firebase Blaze plan needed: the daily job runs on **GitHub Actions** (free).
-- `.github/workflows/daily-check.yml` runs `jobs/daily-check.mts` every day at 08:00 Asia/Ho_Chi_Minh (01:00 UTC), or on demand (Actions tab → *Daily maturity check* → **Run workflow**).
+- `.github/workflows/daily-check.yml` runs `jobs/daily-check.mts` twice a day, 07:17 and 10:17 Asia/Ho_Chi_Minh (the second run is a backup; GitHub schedules are best effort), or on demand (Actions tab → *Daily maturity check* → **Run workflow**).
 - The job creates due maturity notifications (same rules as the app: `maturityNotificationsFor` in `src/lib/profit.ts`) and sends a Web Push via FCM to the owner's `deviceTokens`; stale tokens are deleted.
-- Notifications the app creates while open show in the bell only (no push); the job pushes the ones it creates.
+- Each due, unread notification is pushed once, whoever created it (the private `pushLog` collection records what was sent).
 - `public/sw.js` shows the notification and opens the app on the account when tapped.
 
 One-time setup:
