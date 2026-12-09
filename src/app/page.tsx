@@ -7,6 +7,7 @@ import { AccountForm } from "@/components/AccountForm";
 import { useApp } from "@/components/AppProvider";
 import { BankLogo } from "@/components/BankLogo";
 import { BankSelect } from "@/components/BankSelect";
+import { DateInput } from "@/components/DateInput";
 import { MaturityTag } from "@/components/MaturityBell";
 import { Modal } from "@/components/Modal";
 import { createAccount, deleteAccount, updateAccount } from "@/lib/data";
@@ -150,13 +151,13 @@ function AccountsPage() {
         </div>
         <div>
           <label className="label" htmlFor="f-from">{t("startFrom")}</label>
-          <input id="f-from" type="date" className="input" max={startTo || undefined}
-            value={startFrom} onChange={(e) => setStartFrom(e.target.value)} />
+          <DateInput id="f-from" max={startTo || undefined}
+            value={startFrom} onChange={setStartFrom} />
         </div>
         <div>
           <label className="label" htmlFor="f-to">{t("startTo")}</label>
-          <input id="f-to" type="date" className="input" min={startFrom || undefined}
-            value={startTo} onChange={(e) => setStartTo(e.target.value)} />
+          <DateInput id="f-to" min={startFrom || undefined}
+            value={startTo} onChange={setStartTo} />
         </div>
         {filtering && (
           <div className="col-span-2 flex items-center justify-between text-sm text-slate-500 lg:col-span-5">

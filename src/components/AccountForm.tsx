@@ -15,6 +15,7 @@ import type { Account, AccountInput, Bank } from "@/lib/types";
 import { formatDate, useT } from "@/lib/i18n";
 import { MoneyInput } from "./MoneyInput";
 import { BankSelect } from "./BankSelect";
+import { DateInput } from "./DateInput";
 
 export function AccountForm({
   initial,
@@ -177,8 +178,7 @@ export function AccountForm({
         </div>
         <div>
           <label className="label" htmlFor="start">{t("fStart")}</label>
-          <input id="start" type="date" className="input"
-            value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <DateInput id="start" value={startDate} onChange={setStartDate} />
         </div>
         <div>
           <div className="flex items-baseline justify-between">
@@ -190,11 +190,11 @@ export function AccountForm({
               </button>
             )}
           </div>
-          <input id="maturity" type="date" className="input" min={startDate || undefined}
+          <DateInput id="maturity" min={startDate || undefined}
             max={autoMaturity || undefined}
             value={maturity}
-            onChange={(e) => {
-              setManualMaturity(e.target.value);
+            onChange={(iso) => {
+              setManualMaturity(iso);
               setMaturityOverridden(true);
             }} />
           {maturityOverridden && autoMaturity && autoMaturity !== maturity && (
