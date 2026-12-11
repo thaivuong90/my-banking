@@ -1,6 +1,9 @@
 /**
  * Daily maturity check, run by GitHub Actions (.github/workflows/daily-check.yml).
  *
+ * Each channel follows the owner's settings/{uid} (notifyInApp: bell + push,
+ * notifyTelegram: Telegram); both are on unless set to false.
+ *
  * 1. Creates the maturity notifications that are due today, using the same rules
  *    as the app (maturityNotificationsFor in src/lib/profit.ts).
  * 2. Sends one daily summary of every account maturing within ALERT_DAYS_AHEAD
@@ -76,10 +79,20 @@ if (process.env.TEST_PUSH === "1") {
 }
 
 const today = todayIn(TIME_ZONE);
-const [accounts, banks] = await Promise.all([
+const [accounts, banks, settingsDocs] = await Promise.all([
   db.collection("accounts").get(),
   db.collection("banks").get(),
+  db.collection("settings").get(),
 ]);
+/** settings/{uid} per owner: language and which channels are on (on unless set to false). */
+const settingsOf = (ownerId: string) => {
+  const d = settingsDocs.docs.find((s) => s.id === ownerId)?.data() ?? {};
+  return {
+    lang: (d.language === "vi" ? "vi" : "en") as "en" | "vi",
+    inApp: d.notifyInApp !== false,
+    telegram: d.notifyTelegram !== false,
+  };
+};
 const bankName = new Map(banks.docs.map((d) => [d.id, d.get("name") as string]));
 
 /** An account inside the alert window, for the daily summary. */
@@ -107,8 +120,10 @@ for (const doc of accounts.docs) {
     maturityDate: a.maturityDate,
   };
 
-  // 1. Bell notifications in the app: one per alert, created if missing.
-  for (const n of maturityNotificationsFor(account, bank, today)) {
+  // 1. Bell notifications in the app: one per alert, created if missing
+  // (none when the owner turned in-app notifications off).
+  const inApp = settingsOf(a.ownerId).inApp;
+  for (const n of inApp ? maturityNotificationsFor(account, bank, today) : []) {
     if (DRY_RUN) {
       console.log(`[dry run] bell ${n.id}: ${n.type}`);
       continue;
@@ -178,9 +193,10 @@ const TEXT = {
 let pushed = 0;
 let telegrams = 0;
 for (const [ownerId, items] of dueByOwner) {
-  // The owner's language, chosen in the app (settings/{uid}); English by default.
-  const lang: Lang = (await db.collection("settings").doc(ownerId).get()).get("language") === "vi" ? "vi" : "en";
-  const T = TEXT[lang];
+  // The owner's language and channels, chosen in the app (settings/{uid}).
+  const prefs = settingsOf(ownerId);
+  if (!prefs.inApp && !prefs.telegram) continue;
+  const T = TEXT[prefs.lang];
   const matured = items.filter((d) => d.daysLeft <= 0).sort((x, y) => y.daysLeft - x.daysLeft);
   const soon = items.filter((d) => d.daysLeft > 0).sort((x, y) => x.daysLeft - y.daysLeft);
   const total = items.reduce((t, d) => t + d.amount, 0);
@@ -204,14 +220,14 @@ for (const [ownerId, items] of dueByOwner) {
   ].join("\n");
 
   if (DRY_RUN) {
-    console.log(`[dry run] summary for ${items.length} account(s): ${short}`);
+    console.log(`[dry run] summary for ${items.length} account(s) (app: ${prefs.inApp}, telegram: ${prefs.telegram}): ${short}`);
     continue;
   }
 
   const logRef = db.collection("pushLog").doc(`summary_${ownerId}_${today}`);
   const log = FORCE_SUMMARY ? {} : ((await logRef.get()).data() ?? {});
 
-  if (!log.pushedAt) {
+  if (prefs.inApp && !log.pushedAt) {
     const sent = await sendPush(ownerId, {
       title: "My Banking",
       body: short,
@@ -225,7 +241,7 @@ for (const [ownerId, items] of dueByOwner) {
     }
   }
 
-  if (telegramOn && !log.telegramAt) {
+  if (prefs.telegram && telegramOn && !log.telegramAt) {
     if (await sendTelegram(html, `${APP_URL}/`, T.open)) {
       await logRef.set({ ownerId, telegramAt: FieldValue.serverTimestamp() }, { merge: true });
       telegrams++;

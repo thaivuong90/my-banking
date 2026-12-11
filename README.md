@@ -22,6 +22,7 @@ No Firebase Blaze plan needed: the daily job runs on **GitHub Actions** (free).
 - `.github/workflows/daily-check.yml` runs `jobs/daily-check.mts` when **cron-job.org** starts it every day at 07:15 Asia/Ho_Chi_Minh (it calls the GitHub API: `POST https://api.github.com/repos/thaivuong90/my-banking/actions/workflows/daily-check.yml/dispatches` with body `{"ref":"main"}` and a fine-grained token with *Actions: Read and write* on this repo only; GitHub's own `schedule:` proved unreliable), or on demand (Actions tab → *Daily maturity check* → **Run workflow**).
 - The job creates due maturity notifications (same rules as the app: `maturityNotificationsFor` in `src/lib/profit.ts`) and sends a Web Push via FCM to the owner's `deviceTokens`; stale tokens are deleted.
 - Once a day it sends **one summary** of every account maturing within 7 days or matured in the last 7 days (read or not): a short push to the phone and the full list to Telegram. Nothing is sent when no account is in that window. `pushLog/summary_{owner}_{date}` (private, service account only) stops later runs that day from sending it again. The app's bell still gets one notification per alert.
+- **Notification settings** (bell → Notification settings, saved in `settings/{uid}`): **In App** turns the bell alerts and the daily phone push on or off; **Telegram** turns the Telegram summary on or off. Both are on by default.
 - `public/sw.js` shows the notification and opens the app on the account when tapped.
 
 One-time setup:

@@ -13,6 +13,9 @@ import { Modal } from "@/components/Modal";
 import { createAccount, deleteAccount, updateAccount } from "@/lib/data";
 import {
   accountMaturity,
+  ALERT_DAYS_AFTER,
+  ALERT_DAYS_AHEAD,
+  dayDiff,
   formatMoney,
   localToday,
   normalizeNumber,
@@ -43,6 +46,9 @@ function AccountsPage() {
   const [startFrom, setStartFrom] = useState("");
   const [startTo, setStartTo] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+  // Banks opened or closed by hand. Untouched banks start closed, or open while filtering
+  // (so a search, e.g. from the bell, shows its results straight away).
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   const filtering = !!(bankFilter || holderFilter || search || startFrom || startTo);
 
   // Opened from the bell (/?search=NUMBER): show just that account, then tidy the URL
@@ -106,6 +112,21 @@ function AccountsPage() {
     }),
     { principal: 0, profit: 0, earned: 0 },
   );
+
+  // One group per bank that has (matching) accounts, by bank name; accounts by maturity.
+  const byBank = new Map<string, Account[]>();
+  for (const a of visible) byBank.set(a.bankId, [...(byBank.get(a.bankId) ?? []), a]);
+  const groups = [...byBank]
+    .map(([bankId, list]) => ({
+      bankId,
+      accounts: list.sort((x, y) => accountMaturity(x).localeCompare(accountMaturity(y))),
+    }))
+    .sort((x, y) => (bankName[x.bankId] ?? "").localeCompare(bankName[y.bankId] ?? ""));
+  const isOpen = (bankId: string) => opened[bankId] ?? filtering;
+  const toggle = (bankId: string) => setOpened((o) => ({ ...o, [bankId]: !isOpen(bankId) }));
+  const allOpen = groups.length > 0 && groups.every((g) => isOpen(g.bankId));
+  const setAllOpen = (open: boolean) =>
+    setOpened(Object.fromEntries(groups.map((g) => [g.bankId, open])));
 
   async function handleDelete(account: Account) {
     if (!confirm(t("confirmDeleteAccount", { bank: bankName[account.bankId] ?? t("unknownBank") }))) return;
@@ -185,7 +206,7 @@ function AccountsPage() {
         <Stat label={t("statAtMaturity")} value={formatMoney(totals.principal + totals.profit)} />
       </div>
 
-      <div className="card overflow-x-auto">
+      <div className="card overflow-hidden">
         {loading ? (
           <p className="p-6 text-slate-500">{t("loading")}</p>
         ) : banks.length === 0 ? (
@@ -200,92 +221,27 @@ function AccountsPage() {
           </p>
         ) : (
           <>
-          {/* Phones: one card per account */}
-          <ul className="divide-y divide-slate-100 sm:hidden">
-            {visible.map((a) => (
-              <li key={a.id} className="space-y-2 p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <div>
-                    <p className="flex items-center gap-2 font-medium">
-                      <BankLogo name={bankName[a.bankId] ?? "?"} logoUrl={bankLogo[a.bankId]} size="sm" />
-                      {bankName[a.bankId] ?? t("unknownBank")}
-                      <HolderBadge name={a.holderName} />
-                    </p>
-                    {a.accountNumber && (
-                      <p className="text-xs text-slate-500 tabular-nums">#{a.accountNumber}</p>
-                    )}
-                  </div>
-                  <p className="text-sm text-slate-500">
-                    {a.interestRate}% · {t("monthsShort", { n: a.termMonths })}
-                  </p>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-lg font-semibold tabular-nums">{formatMoney(a.originalAmount)}</p>
-                  <ProfitCell account={a} today={today} />
-                </div>
-                <p className="text-xs text-slate-500">
-                  {formatDate(a.startDate)} → {formatDate(accountMaturity(a))}
-                  {a.note && ` · ${a.note}`}
-                </p>
-                <MaturityTag maturity={accountMaturity(a)} today={today} />
-                <div className="flex gap-2 pt-1">
-                  <button className="btn-secondary flex-1" onClick={() => setEditing(a)}>{t("edit")}</button>
-                  <button className="btn-danger flex-1" onClick={() => handleDelete(a)}>{t("delete")}</button>
-                </div>
-              </li>
+          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2 text-sm text-slate-500">
+            <span>{t("accountsCount", { n: visible.length })}</span>
+            <button className="underline" onClick={() => setAllOpen(!allOpen)}>
+              {allOpen ? t("collapseAll") : t("expandAll")}
+            </button>
+          </div>
+          <ul className="divide-y divide-slate-200">
+            {groups.map((g) => (
+              <BankGroup
+                key={g.bankId}
+                name={bankName[g.bankId] ?? t("unknownBank")}
+                logoUrl={bankLogo[g.bankId]}
+                accounts={g.accounts}
+                today={today}
+                open={isOpen(g.bankId)}
+                onToggle={() => toggle(g.bankId)}
+                onEdit={setEditing}
+                onDelete={handleDelete}
+              />
             ))}
           </ul>
-          <table className="hidden w-full text-sm sm:table">
-            <thead className="border-b border-slate-200 text-left text-slate-500">
-              <tr>
-                <th className="p-3 font-medium">{t("bank")}</th>
-                <th className="p-3 font-medium">{t("owner")}</th>
-                <th className="p-3 text-right font-medium">{t("colOriginal")}</th>
-                <th className="p-3 text-right font-medium">{t("colRate")}</th>
-                <th className="p-3 font-medium">{t("colTerm")}</th>
-                <th className="p-3 font-medium">{t("colDates")}</th>
-                <th className="p-3 text-right font-medium">{t("colProfit")}</th>
-                <th className="p-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visible.map((a) => (
-                <tr key={a.id}>
-                  <td className="p-3">
-                    <p className="flex items-center gap-2 font-medium">
-                      <BankLogo name={bankName[a.bankId] ?? "?"} logoUrl={bankLogo[a.bankId]} size="sm" />
-                      {bankName[a.bankId] ?? t("unknownBank")}
-                    </p>
-                    {a.accountNumber && (
-                      <p className="text-xs text-slate-500 tabular-nums">#{a.accountNumber}</p>
-                    )}
-                    {a.note && <p className="text-xs text-slate-500">{a.note}</p>}
-                  </td>
-                  <td className="p-3">
-                    <HolderBadge name={a.holderName} />
-                  </td>
-                  <td className="p-3 text-right tabular-nums">{formatMoney(a.originalAmount)}</td>
-                  <td className="p-3 text-right tabular-nums">{a.interestRate}%</td>
-                  <td className="p-3 whitespace-nowrap">{t("monthsShort", { n: a.termMonths })}</td>
-                  <td className="p-3 whitespace-nowrap tabular-nums">
-                    <p>
-                      {formatDate(a.startDate)} → {formatDate(accountMaturity(a))}
-                    </p>
-                    <MaturityTag maturity={accountMaturity(a)} today={today} className="mt-1 block w-fit" />
-                  </td>
-                  <td className="p-3 text-right tabular-nums">
-                    <ProfitCell account={a} today={today} />
-                  </td>
-                  <td className="p-3">
-                    <div className="flex justify-end gap-2">
-                      <button className="btn-secondary" onClick={() => setEditing(a)}>{t("edit")}</button>
-                      <button className="btn-danger" onClick={() => handleDelete(a)}>{t("delete")}</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
           </>
         )}
       </div>
@@ -310,6 +266,160 @@ function AccountsPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** A bank row with its totals; tapping it slides its accounts open or closed. */
+function BankGroup({
+  name,
+  logoUrl,
+  accounts,
+  today,
+  open,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  name: string;
+  logoUrl?: string;
+  accounts: Account[];
+  today: string;
+  open: boolean;
+  onToggle: () => void;
+  onEdit: (a: Account) => void;
+  onDelete: (a: Account) => void;
+}) {
+  const { t } = useT();
+  const principal = accounts.reduce((s, a) => s + a.originalAmount, 0);
+  const earned = accounts.reduce((s, a) => s + profitToDate(a, today).profit, 0);
+  const dueSoon = accounts.filter((a) => {
+    const m = accountMaturity(a);
+    if (!m) return false;
+    const d = dayDiff(today, m);
+    return d <= ALERT_DAYS_AHEAD && d >= -ALERT_DAYS_AFTER;
+  }).length;
+
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50"
+      >
+        <BankLogo name={name} logoUrl={logoUrl} size="md" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">{name}</p>
+          <p className="text-xs text-slate-500">
+            {t("accountsCount", { n: accounts.length })}
+            {dueSoon > 0 && (
+              <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-700">
+                {t("dueSoonCount", { n: dueSoon })}
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="text-right tabular-nums">
+          <p className="font-semibold">{formatMoney(principal)}</p>
+          <p className="text-xs text-emerald-700">+{formatMoney(earned)}</p>
+        </div>
+        <svg
+          viewBox="0 0 20 20"
+          className={`h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          fill="currentColor"
+          aria-hidden
+        >
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clipRule="evenodd" />
+        </svg>
+      </button>
+
+      {/* Slides open: the grid row grows from 0fr to 1fr. */}
+      <div
+        className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+        inert={!open}
+      >
+        <div className="overflow-hidden">
+          <div className="border-t border-slate-100 bg-slate-50/60">
+            {/* Phones: one card per account */}
+            <ul className="divide-y divide-slate-100 sm:hidden">
+              {accounts.map((a) => (
+                <li key={a.id} className="space-y-2 p-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="flex items-center gap-2 text-sm font-medium tabular-nums">
+                      #{a.accountNumber}
+                      <HolderBadge name={a.holderName} />
+                    </p>
+                    <p className="text-sm text-slate-500">
+                      {a.interestRate}% · {t("monthsShort", { n: a.termMonths })}
+                    </p>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-lg font-semibold tabular-nums">{formatMoney(a.originalAmount)}</p>
+                    <ProfitCell account={a} today={today} />
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    {formatDate(a.startDate)} → {formatDate(accountMaturity(a))}
+                    {a.note && ` · ${a.note}`}
+                  </p>
+                  <MaturityTag maturity={accountMaturity(a)} today={today} />
+                  <div className="flex gap-2 pt-1">
+                    <button className="btn-secondary flex-1" onClick={() => onEdit(a)}>{t("edit")}</button>
+                    <button className="btn-danger flex-1" onClick={() => onDelete(a)}>{t("delete")}</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full text-sm">
+                <thead className="border-b border-slate-200 text-left text-slate-500">
+                  <tr>
+                    <th className="p-3 font-medium">{t("accountNumber")}</th>
+                    <th className="p-3 font-medium">{t("owner")}</th>
+                    <th className="p-3 text-right font-medium">{t("colOriginal")}</th>
+                    <th className="p-3 text-right font-medium">{t("colRate")}</th>
+                    <th className="p-3 font-medium">{t("colTerm")}</th>
+                    <th className="p-3 font-medium">{t("colDates")}</th>
+                    <th className="p-3 text-right font-medium">{t("colProfit")}</th>
+                    <th className="p-3" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {accounts.map((a) => (
+                    <tr key={a.id}>
+                      <td className="p-3">
+                        <p className="font-medium tabular-nums">#{a.accountNumber}</p>
+                        {a.note && <p className="text-xs text-slate-500">{a.note}</p>}
+                      </td>
+                      <td className="p-3">
+                        <HolderBadge name={a.holderName} />
+                      </td>
+                      <td className="p-3 text-right tabular-nums">{formatMoney(a.originalAmount)}</td>
+                      <td className="p-3 text-right tabular-nums">{a.interestRate}%</td>
+                      <td className="p-3 whitespace-nowrap">{t("monthsShort", { n: a.termMonths })}</td>
+                      <td className="p-3 whitespace-nowrap tabular-nums">
+                        <p>
+                          {formatDate(a.startDate)} → {formatDate(accountMaturity(a))}
+                        </p>
+                        <MaturityTag maturity={accountMaturity(a)} today={today} className="mt-1 block w-fit" />
+                      </td>
+                      <td className="p-3 text-right tabular-nums">
+                        <ProfitCell account={a} today={today} />
+                      </td>
+                      <td className="p-3">
+                        <div className="flex justify-end gap-2">
+                          <button className="btn-secondary" onClick={() => onEdit(a)}>{t("edit")}</button>
+                          <button className="btn-danger" onClick={() => onDelete(a)}>{t("delete")}</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </li>
   );
 }
 

@@ -9,16 +9,24 @@ import {
 } from "firebase/auth";
 import { createContext, useContext, useEffect, useState } from "react";
 import { auth, googleProvider } from "@/lib/firebase";
-import { saveLanguage, subscribeAccounts, subscribeBanks, subscribeNotifications } from "@/lib/data";
+import {
+  DEFAULT_SETTINGS,
+  saveLanguage,
+  subscribeAccounts,
+  subscribeBanks,
+  subscribeNotifications,
+  subscribeSettings,
+} from "@/lib/data";
 import { useT } from "@/lib/i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
-import type { Account, AppNotification, Bank } from "@/lib/types";
+import type { Account, AppNotification, Bank, NotificationSettings } from "@/lib/types";
 
 interface AppState {
   user: User;
   banks: Bank[];
   accounts: Account[];
   notifications: AppNotification[];
+  settings: NotificationSettings;
   /** true once banks, accounts and notifications have each loaded at least once */
   loaded: boolean;
   loading: boolean;
@@ -38,6 +46,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [banks, setBanks] = useState<Bank[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [settings, setSettings] = useState<NotificationSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState({ banks: false, accounts: false, notifications: false });
   const [error, setError] = useState<string | null>(null);
 
@@ -58,10 +67,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setNotifications(n);
       setLoaded((l) => ({ ...l, notifications: true }));
     }, onError);
+    const unsubSettings = subscribeSettings(user.uid, setSettings, onError);
     return () => {
       unsubBanks();
       unsubAccounts();
       unsubNotes();
+      unsubSettings();
+      setSettings(DEFAULT_SETTINGS);
       setBanks([]);
       setAccounts([]);
       setNotifications([]);
@@ -88,6 +100,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         banks,
         accounts,
         notifications,
+        settings,
         loaded: loaded.banks && loaded.accounts && loaded.notifications,
         loading: !loaded.banks || !loaded.accounts,
         error,

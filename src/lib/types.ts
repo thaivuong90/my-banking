@@ -52,3 +52,11 @@ export interface AppNotification {
 
 export type BankInput = Omit<Bank, "id" | "ownerId">;
 export type AccountInput = Omit<Account, "id" | "ownerId">;
+
+/** settings/{uid}: which notification channels are on (both on when not set). */
+export interface NotificationSettings {
+  /** Bell alerts in the app and the daily phone (push) summary. */
+  notifyInApp: boolean;
+  /** The daily summary on Telegram. */
+  notifyTelegram: boolean;
+}

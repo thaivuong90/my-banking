@@ -49,12 +49,14 @@ service cloud.firestore {
       allow update: if ownsExisting() && ownsIncoming() && validAccount();
     }
 
-    // settings/{uid}: the user's preferences (language for the daily summary).
+    // settings/{uid}: the user's preferences (language, notification channels).
     match /settings/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
       allow create, update: if signedIn() && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(["language", "updatedAt"])
-        && request.resource.data.language in ["en", "vi"]
+        && request.resource.data.keys().hasOnly(["language", "notifyInApp", "notifyTelegram", "updatedAt"])
+        && (!("language" in request.resource.data) || request.resource.data.language in ["en", "vi"])
+        && (!("notifyInApp" in request.resource.data) || request.resource.data.notifyInApp is bool)
+        && (!("notifyTelegram" in request.resource.data) || request.resource.data.notifyTelegram is bool)
         && request.resource.data.updatedAt == request.time;
     }
 

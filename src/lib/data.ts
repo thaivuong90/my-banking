@@ -21,6 +21,7 @@ import type {
   AppNotification,
   Bank,
   BankInput,
+  NotificationSettings,
   NotificationType,
 } from "./types";
 
@@ -44,7 +45,36 @@ async function settle(write: Promise<unknown>): Promise<void> {
 
 /** settings/{uid}: the user's language, read by the daily summary job. */
 export function saveLanguage(uid: string, language: "en" | "vi") {
-  return settle(setDoc(doc(db, "settings", uid), { language, updatedAt: serverTimestamp() }));
+  return settle(
+    setDoc(doc(db, "settings", uid), { language, updatedAt: serverTimestamp() }, { merge: true }),
+  );
+}
+
+export const DEFAULT_SETTINGS: NotificationSettings = { notifyInApp: true, notifyTelegram: true };
+
+export function subscribeSettings(
+  uid: string,
+  onData: (settings: NotificationSettings) => void,
+  onError: (e: Error) => void,
+) {
+  return onSnapshot(
+    doc(db, "settings", uid),
+    (snap) => {
+      const d = snap.data() ?? {};
+      onData({
+        notifyInApp: d.notifyInApp !== false,
+        notifyTelegram: d.notifyTelegram !== false,
+      });
+    },
+    onError,
+  );
+}
+
+/** Turns notification channels on or off (read by the app and the daily job). */
+export function saveNotificationSettings(uid: string, patch: Partial<NotificationSettings>) {
+  return settle(
+    setDoc(doc(db, "settings", uid), { ...patch, updatedAt: serverTimestamp() }, { merge: true }),
+  );
 }
 
 /* ---------- Banks ---------- */
