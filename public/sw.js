@@ -2,7 +2,7 @@
 // Only same-origin GET requests are handled; Firebase/Google traffic passes
 // straight through (Firestore has its own offline cache).
 
-const CACHE = "my-banking-v4";
+const CACHE = "my-banking-v5";
 
 // ---- Push notifications (sent by jobs/daily-check.mts via GitHub Actions) ----
 // Messages are data-only: { title, body, link, tag, type }.
@@ -37,7 +37,7 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
-const APP_SHELL = ["/", "/banks/", "/lottery/", "/manifest.webmanifest", "/icons/icon-192.png"];
+const APP_SHELL = ["/", "/banks/", "/lottery/", "/expenses/", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

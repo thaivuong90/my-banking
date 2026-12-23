@@ -10,6 +10,7 @@ import { useT } from "@/lib/i18n";
 const links = [
   { href: "/", label: "navAccounts" },
   { href: "/banks/", label: "navBanks" },
+  { href: "/expenses/", label: "navExpenses" },
   { href: "/lottery/", label: "navLottery" },
 ] as const;
 
@@ -73,13 +74,13 @@ export function Nav() {
       </div>
 
       {/* Row 2 (phones only): tabs across the full width */}
-      <nav className="grid grid-cols-3 border-t border-slate-100 sm:hidden" aria-label="Main">
+      <nav className="grid grid-cols-4 border-t border-slate-100 sm:hidden" aria-label="Main">
         {links.map((l) => (
           <Link
             key={l.href}
             href={l.href}
             aria-current={isActive(pathname, l.href) ? "page" : undefined}
-            className={`border-b-2 py-2.5 text-center text-sm font-medium ${
+            className={`border-b-2 px-1 py-2.5 text-center text-[13px] font-medium leading-tight ${
               isActive(pathname, l.href)
                 ? "border-slate-900 text-slate-900"
                 : "border-transparent text-slate-500"

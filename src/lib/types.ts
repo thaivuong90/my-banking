@@ -69,6 +69,22 @@ export interface LotteryTicket {
 
 export type LotteryTicketInput = Omit<LotteryTicket, "id" | "ownerId">;
 
+/** expenses/{id}: one entry in the expense book (see src/lib/expenses.ts). */
+export interface Expense {
+  id: string;
+  ownerId: string;
+  type: "expense" | "income";
+  /** Whole VND, > 0 */
+  amount: number;
+  /** Category code, e.g. "food" */
+  category: string;
+  /** YYYY-MM-DD */
+  date: string;
+  note?: string;
+}
+
+export type ExpenseInput = Omit<Expense, "id" | "ownerId">;
+
 export type BankInput = Omit<Bank, "id" | "ownerId">;
 export type AccountInput = Omit<Account, "id" | "ownerId">;
 

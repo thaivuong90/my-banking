@@ -10,6 +10,7 @@ Personal savings-account tracker. Next.js (static export) + Firebase Auth (Googl
   - **Profit at maturity** uses the full term in days; tick **Enter manually** to type the bank's actual figure (profit to date is then spread evenly over the term).
   - Totals for principal, profit and amount at maturity, with a filter by bank.
 - Each signed-in user only sees their own data (enforced in `firestore.rules`).
+- Expense book (`/expenses/`): record spending and income (amount, category, date, note) month by month, with totals (income, spent, balance), spending by category (tap a category to filter), search, and entries grouped by day. Categories are built in (`src/lib/expenses.ts`).
 - Lottery (xổ số kiến thiết miền Nam, `/lottery/`): add, edit and delete tickets (draw date, station, 6-digit number, quantity); each ticket shows whether it won, and the results tab shows each day (today and the last 6 days) for every station, or one station's last 5 draws. See [Lottery check](#lottery-check).
 
 ## Lottery check
@@ -55,6 +56,7 @@ Push only works on the deployed site (not `npm run dev`).
 - `accounts/{id}`: `ownerId`, `bankId`, `accountNumber`, `holderName` (real owner; empty = yours), `originalAmount`, `interestRate`, `termMonths`, `startDate` (YYYY-MM-DD), `profitAmount`, `profitOverridden`, `maturityDate`, `maturityOverridden`, `note`, `createdAt`
 - `deviceTokens/{token}`: `ownerId`, `token`, `userAgent`, `updatedAt`.
 - `notifications/{id}`: `ownerId`, `message`, `read`, `type` (error | info | warning), `createdAt`, `readAt`. Maturity alerts use the id `{accountId}_{maturityDate}_due` (warning, 7 days before) or `_matured` (error, on/after maturity), are created automatically and deleted with their account.
+- `expenses/{id}`: `ownerId`, `type` (expense | income), `amount` (whole VND), `category` (code from `src/lib/expenses.ts`), `date` (YYYY-MM-DD), `note`, `createdAt`. Read a month at a time, using the composite index `ownerId` + `date` in `firestore.indexes.json`.
 - `lotteryTickets/{id}`: `ownerId`, `drawDate` (YYYY-MM-DD), `province` (station code, e.g. `dong-nai`), `provinceName`, `number` (6 digits), `quantity`, `note`, `createdAt`.
 - `lotteryResults/{date}_{station}`: `date`, `province`, `name`, `prizes` (`db`, `g1` … `g8`: lists of number strings), `source`, `fetchedAt`. Readable by any signed-in user; written only by the job.
 

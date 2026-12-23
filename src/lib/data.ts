@@ -22,6 +22,8 @@ import type {
   AppNotification,
   Bank,
   BankInput,
+  Expense,
+  ExpenseInput,
   LotteryTicket,
   LotteryTicketInput,
   NotificationSettings,
@@ -291,4 +293,60 @@ export function subscribeLotteryResults(
     },
     onError,
   );
+}
+
+/* ---------- Expense book ---------- */
+
+const expensesCol = collection(db, "expenses");
+
+/** The user's entries dated from `from` to `to` (YYYY-MM-DD, inclusive), newest first. */
+export function subscribeExpenses(
+  uid: string,
+  from: string,
+  to: string,
+  onData: (entries: Expense[]) => void,
+  onError: (e: Error) => void,
+) {
+  const q = query(
+    expensesCol,
+    where("ownerId", "==", uid),
+    where("date", ">=", from),
+    where("date", "<=", to),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs.map((d) => {
+        const data = d.data({ serverTimestamps: "estimate" });
+        return {
+          entry: {
+            id: d.id,
+            ownerId: data.ownerId,
+            type: data.type,
+            amount: data.amount,
+            category: data.category,
+            date: data.date,
+            note: data.note,
+          } as Expense,
+          created: toMillis(data.createdAt) ?? 0,
+        };
+      });
+      // Newest day first; within a day, the latest entry first.
+      rows.sort((x, y) => y.entry.date.localeCompare(x.entry.date) || y.created - x.created);
+      onData(rows.map((r) => r.entry));
+    },
+    onError,
+  );
+}
+
+export function createExpense(uid: string, input: ExpenseInput) {
+  return settle(addDoc(expensesCol, { ...input, ownerId: uid, createdAt: serverTimestamp() }));
+}
+
+export function updateExpense(id: string, input: ExpenseInput) {
+  return settle(updateDoc(doc(db, "expenses", id), { ...input }));
+}
+
+export function deleteExpense(id: string) {
+  return settle(deleteDoc(doc(db, "expenses", id)));
 }
