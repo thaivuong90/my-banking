@@ -10,7 +10,7 @@ Personal savings-account tracker. Next.js (static export) + Firebase Auth (Googl
   - **Profit at maturity** uses the full term in days; tick **Enter manually** to type the bank's actual figure (profit to date is then spread evenly over the term).
   - Totals for principal, profit and amount at maturity, with a filter by bank.
 - Each signed-in user only sees their own data (enforced in `firestore.rules`).
-- Expense book (`/expenses/`): record spending and income (amount, category, date, note) month by month, with totals (income, spent, balance), spending by category (tap a category to filter), search, and entries grouped by day. Categories are built in (`src/lib/expenses.ts`).
+- Expense book (`/expenses/`): record spending and income (amount, category, date, note) month by month in a calendar (each day shows what was spent and earned; tap a day for its entries) or a list, with totals (income, spent, balance), spending by category (tap a category to filter), search, and entries grouped by day. Categories are built in (`src/lib/expenses.ts`).
 - Lottery (xổ số kiến thiết miền Nam, `/lottery/`): add, edit and delete tickets (draw date, station, 6-digit number, quantity); each ticket shows whether it won, and the results tab shows each day (today and the last 6 days) for every station, or one station's last 5 draws. See [Lottery check](#lottery-check).
 
 ## Lottery check

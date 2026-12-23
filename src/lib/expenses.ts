@@ -51,3 +51,35 @@ export function addMonths(month: string, n: number): string {
   const d = new Date(Date.UTC(y, m - 1 + n, 1));
   return d.toISOString().slice(0, 7);
 }
+
+/**
+ * The month as calendar weeks, Monday first (as in Vietnam): each week has 7
+ * slots, a YYYY-MM-DD date or null for days outside the month.
+ */
+export function calendarWeeks(month: string): (string | null)[][] {
+  const [first, last] = monthRange(month);
+  const days = Number(last.slice(8));
+  // getUTCDay: 0 = Sunday → Monday-first column 6.
+  const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const slots: (string | null)[] = Array(lead).fill(null);
+  for (let d = 1; d <= days; d++) slots.push(`${month}-${String(d).padStart(2, "0")}`);
+  while (slots.length % 7) slots.push(null);
+  return Array.from({ length: slots.length / 7 }, (_, i) => slots.slice(i * 7, i * 7 + 7));
+}
+
+/** Short amounts for calendar cells: 250000 → "250k", 1200000 → "1,2tr" (en: "1.2M"). */
+export function compactMoney(n: number, lang: "en" | "vi"): string {
+  const steps: [number, string, string][] = [
+    [1e9, " tỷ", "B"],
+    [1e6, "tr", "M"],
+    [1e3, "k", "K"],
+  ];
+  for (const [size, vi, en] of steps) {
+    if (n >= size) {
+      const v = Math.round((n / size) * 10) / 10;
+      const text = new Intl.NumberFormat(lang === "vi" ? "vi-VN" : "en-US", { maximumFractionDigits: 1 }).format(v);
+      return text + (lang === "vi" ? vi : en);
+    }
+  }
+  return String(n);
+}

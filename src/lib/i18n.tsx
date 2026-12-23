@@ -248,6 +248,18 @@ const en = {
   eExpenseAmount: "Enter an amount greater than 0.",
   eExpenseDate: "Choose a date.",
   confirmDeleteExpense: "Delete this entry?",
+  viewCalendar: "Calendar",
+  viewList: "List",
+  noExpensesDay: "nothing recorded.",
+  addOnDay: "Add on {date}",
+  showWholeMonth: "Whole month",
+  wdShort0: "Sun",
+  wdShort1: "Mon",
+  wdShort2: "Tue",
+  wdShort3: "Wed",
+  wdShort4: "Thu",
+  wdShort5: "Fri",
+  wdShort6: "Sat",
 };
 
 export type MessageKey = keyof typeof en;
@@ -485,6 +497,18 @@ const vi: Record<MessageKey, string> = {
   eExpenseAmount: "Hãy nhập số tiền lớn hơn 0.",
   eExpenseDate: "Hãy chọn ngày.",
   confirmDeleteExpense: "Xóa giao dịch này?",
+  viewCalendar: "Lịch",
+  viewList: "Danh sách",
+  noExpensesDay: "chưa có giao dịch.",
+  addOnDay: "Thêm vào {date}",
+  showWholeMonth: "Cả tháng",
+  wdShort0: "CN",
+  wdShort1: "T2",
+  wdShort2: "T3",
+  wdShort3: "T4",
+  wdShort4: "T5",
+  wdShort5: "T6",
+  wdShort6: "T7",
 };
 
 const MESSAGES: Record<Lang, Record<MessageKey, string>> = { en, vi };
