@@ -19,6 +19,7 @@ import {
   resultId,
   SCHEDULE,
   scheduledStations,
+  STATIONS,
   TIER_SHORT,
   TIERS,
   totalWon,
@@ -32,8 +33,10 @@ import type { LotteryTicket } from "@/lib/types";
 
 /** Days shown in the results tab: today and the 6 before. */
 const RESULT_DAYS = 7;
-/** Results loaded at least this far back (for the "won" total). */
+/** The "won" total counts tickets drawn this many days back. */
 const WON_DAYS = 30;
+/** Results loaded at least this far back: 5 draws per station (jobs/lottery-check.mts keeps as many). */
+const HISTORY_DAYS = 35;
 
 type Status =
   | { kind: "upcoming" }
@@ -73,8 +76,8 @@ export default function LotteryPage() {
     [user.uid],
   );
 
-  // Results from the oldest ticket (or 30 days back), whichever is earlier.
-  const oldest = tickets.reduce((min, tk) => (tk.drawDate < min ? tk.drawDate : min), addDays(today, -WON_DAYS));
+  // Results from the oldest ticket (or HISTORY_DAYS back), whichever is earlier.
+  const oldest = tickets.reduce((min, tk) => (tk.drawDate < min ? tk.drawDate : min), addDays(today, -HISTORY_DAYS));
   useEffect(() => subscribeLotteryResults(oldest, setResults, (e) => setError(e.message)), [oldest]);
 
   const resultById = useMemo(() => new Map(results.map((r) => [r.id, r])), [results]);
@@ -105,6 +108,23 @@ export default function LotteryPage() {
   const days = Array.from({ length: RESULT_DAYS }, (_, i) => addDays(today, -i));
   // Until a day is picked: the latest day that has results.
   const shownDay = day ?? days.find((d) => results.some((r) => r.date === d)) ?? today;
+  // "By station": every station known (schedule + results), and its latest draws.
+  const [view, setView] = useState<"day" | "station">("day");
+  const [station, setStation] = useState<string | null>(null);
+  const stationOptions = [
+    ...new Map([
+      ...STATIONS.map((s) => [s.code, s.name] as const),
+      ...results.map((r) => [r.province, r.name] as const),
+    ]),
+  ]
+    .map(([code, name]) => ({ code, name }))
+    .sort((x, y) => x.name.localeCompare(y.name, "vi"));
+  const shownStation = station ?? SCHEDULE[weekday(today)]?.[0] ?? STATIONS[0].code;
+  const stationResults = results
+    .filter((r) => r.province === shownStation && r.date >= addDays(today, -HISTORY_DAYS))
+    .sort((x, y) => y.date.localeCompare(x.date))
+    .slice(0, 5);
+
   const dayLabel = (d: string) =>
     d === today ? t("today") : d === addDays(today, -1) ? t("yesterday") : t(`wd${weekday(d)}` as "wd0");
 
@@ -192,6 +212,45 @@ export default function LotteryPage() {
         </>
       ) : (
         <>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-md border border-slate-300 bg-white p-0.5 text-sm">
+              {(["day", "station"] as const).map((v) => (
+                <button
+                  key={v}
+                  aria-pressed={view === v}
+                  className={`rounded px-3 py-1 ${view === v ? "bg-slate-900 text-white" : "text-slate-600"}`}
+                  onClick={() => setView(v)}
+                >
+                  {t(v === "day" ? "viewByDay" : "viewByStation")}
+                </button>
+              ))}
+            </div>
+            {view === "station" && (
+              <select
+                className="input w-auto min-w-44 flex-1 sm:flex-none"
+                aria-label={t("station")}
+                value={shownStation}
+                onChange={(e) => setStation(e.target.value)}
+              >
+                {stationOptions.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+              </select>
+            )}
+          </div>
+
+          {view === "station" ? (
+            <ResultsTable
+              results={stationResults}
+              tickets={tickets.filter((tk) => stationResults.some((r) => r.id === resultId(tk.drawDate, tk.province)))}
+              heading={(r) => (
+                <>
+                  <span className="block">{formatDate(r.date).slice(0, 5)}</span>
+                  <span className="block text-xs font-normal text-slate-500">{t(`wd${weekday(r.date)}` as "wd0")}</span>
+                </>
+              )}
+              empty={t("noStationResults")}
+            />
+          ) : (
+          <>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
             {days.map((d) => (
               <button
@@ -211,7 +270,10 @@ export default function LotteryPage() {
           <ResultsTable
             results={resultsOn(shownDay)}
             tickets={tickets.filter((tk) => tk.drawDate === shownDay)}
+            empty={t("noResults")}
           />
+          </>
+          )}
         </>
       )}
 
@@ -256,19 +318,36 @@ function StatusPill({ status }: { status: Status }) {
   return <span className={`rounded-full px-2.5 py-1 text-xs ${style}`}>{text}</span>;
 }
 
-/** Classic results table: one column per station, prizes from G8 down to ĐB. */
-function ResultsTable({ results, tickets }: { results: LotteryResult[]; tickets: LotteryTicket[] }) {
+/**
+ * Classic results table: one column per result (a station on a day, or one
+ * station's draws), prizes from G8 down to ĐB. `tickets` are those drawn in
+ * these results; the numbers they win are highlighted.
+ */
+function ResultsTable({
+  results,
+  tickets,
+  heading = (r) => r.name,
+  empty,
+}: {
+  results: LotteryResult[];
+  tickets: LotteryTicket[];
+  heading?: (r: LotteryResult) => React.ReactNode;
+  empty: string;
+}) {
   const { t, lang } = useT();
-  if (results.length === 0) return <p className="card p-6 text-slate-500">{t("noResults")}</p>;
+  if (results.length === 0) return <p className="card p-6 text-slate-500">{empty}</p>;
 
-  // Winning numbers per station, to highlight them.
+  // One station over several days: tickets are told apart by date, not station.
+  const multiDay = new Set(results.map((r) => r.date)).size > 1;
+  // Winning numbers per result, to highlight them.
   const hits = new Map<string, Set<string>>();
   const ticketRows = tickets.map((tk) => {
-    const r = results.find((x) => x.province === tk.province);
+    const id = resultId(tk.drawDate, tk.province);
+    const r = results.find((x) => x.id === id);
     const wins = r ? checkTicket(tk.number, r.prizes) : [];
-    const set = hits.get(tk.province) ?? new Set<string>();
+    const set = hits.get(id) ?? new Set<string>();
     for (const w of wins) set.add(w.number);
-    hits.set(tk.province, set);
+    hits.set(id, set);
     return { tk, wins, won: totalWon(wins, tk.quantity), checked: !!r };
   });
 
@@ -280,7 +359,7 @@ function ResultsTable({ results, tickets }: { results: LotteryResult[]; tickets:
             <tr className="bg-slate-50">
               <th className="w-10 border-b border-slate-200 py-2 text-xs font-medium text-slate-500" />
               {results.map((r) => (
-                <th key={r.id} className="border-b border-l border-slate-200 px-1 py-2 font-semibold">{r.name}</th>
+                <th key={r.id} className="border-b border-l border-slate-200 px-1 py-2 font-semibold">{heading(r)}</th>
               ))}
             </tr>
           </thead>
@@ -291,7 +370,7 @@ function ResultsTable({ results, tickets }: { results: LotteryResult[]; tickets:
                 {results.map((r) => (
                   <td key={r.id} className="border-l border-t border-slate-100 px-1 py-1.5">
                     {r.prizes[tier].map((n, i) => {
-                      const hit = hits.get(r.province)?.has(n);
+                      const hit = hits.get(r.id)?.has(n);
                       return (
                         <span
                           key={i}
@@ -318,7 +397,10 @@ function ResultsTable({ results, tickets }: { results: LotteryResult[]; tickets:
             {ticketRows.map(({ tk, wins, won, checked }) => (
               <li key={tk.id} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-mono font-semibold tracking-widest">{tk.number}</span>
-                <span className="text-slate-600">{tk.provinceName}{tk.quantity > 1 ? ` × ${tk.quantity}` : ""}</span>
+                <span className="text-slate-600">
+                  {multiDay ? formatDate(tk.drawDate) : tk.provinceName}
+                  {tk.quantity > 1 ? ` × ${tk.quantity}` : ""}
+                </span>
                 <span className={`ml-auto ${won > 0 ? "font-semibold text-emerald-700" : "text-slate-500"}`}>
                   {!checked
                     ? t("statusPending")

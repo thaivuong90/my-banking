@@ -10,11 +10,11 @@ Personal savings-account tracker. Next.js (static export) + Firebase Auth (Googl
   - **Profit at maturity** uses the full term in days; tick **Enter manually** to type the bank's actual figure (profit to date is then spread evenly over the term).
   - Totals for principal, profit and amount at maturity, with a filter by bank.
 - Each signed-in user only sees their own data (enforced in `firestore.rules`).
-- Lottery (xổ số kiến thiết miền Nam, `/lottery/`): add, edit and delete tickets (draw date, station, 6-digit number, quantity); each ticket shows whether it won, and the results tab shows today's and the last 6 days' results for every station. See [Lottery check](#lottery-check).
+- Lottery (xổ số kiến thiết miền Nam, `/lottery/`): add, edit and delete tickets (draw date, station, 6-digit number, quantity); each ticket shows whether it won, and the results tab shows each day (today and the last 6 days) for every station, or one station's last 5 draws. See [Lottery check](#lottery-check).
 
 ## Lottery check
 - `.github/workflows/lottery-check.yml` runs `jobs/lottery-check.mts` when **cron-job.org** starts it after the 16:15 draw: set up three jobs that call `POST https://api.github.com/repos/thaivuong90/my-banking/actions/workflows/lottery-check.yml/dispatches` with body `{"ref":"main"}` at **16:45, 17:30 and 19:00** Asia/Ho_Chi_Minh (same token as the daily check). Every run is safe to repeat.
-- It reads the results from minhngoc.net.vn (`jobs/lottery-source.mts`), only for the last 7 days and ticket days still missing, and stores each station in `lotteryResults/{date}_{station}`. A station is only stored when every prize tier has the expected numbers, so a page still being filled in is retried by the next run.
+- It reads the results from minhngoc.net.vn (`jobs/lottery-source.mts`), only for the last 35 days (5 draws per station) and ticket days still missing, and stores each station in `lotteryResults/{date}_{station}`. A station is only stored when every prize tier has the expected numbers, so a page still being filled in is retried by the next run.
 - The app checks tickets itself against those results (`checkTicket` in `src/lib/lottery.ts`: đặc biệt, phụ đặc biệt, khuyến khích, giải 1–8, for 10.000đ tickets).
 - For yesterday's and today's tickets it sends one message per draw day: a short push to the phone and the full list to Telegram (if Telegram is on in the notification settings). Today's message waits until every ticket has its result. `pushLog/lottery_{owner}_{date}` stops it from being sent twice.
 - Run by hand: Actions → *Lottery check* → Run workflow (tick *dry run* to only print, *force* to send again).

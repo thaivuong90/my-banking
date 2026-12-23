@@ -37,8 +37,8 @@ import { fetchDay, parseDay, sourceUrl } from "./lottery-source.mts";
 import { APP_URL, escapeHtml, sendPush, sendTelegram, shortDate, telegramOn } from "./notify.mts";
 
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
-/** Results kept fresh for the app's "last 7 days" view. */
-const RESULT_DAYS = 7;
+/** Results kept for the app: the last 7 days by day, and 5 draws per station (each draws weekly). */
+const RESULT_DAYS = 35;
 /** Tickets this old still get their results fetched (added late in the app). */
 const TICKET_DAYS = 60;
 /** Today's results are not looked for before this time (Vietnam). */
