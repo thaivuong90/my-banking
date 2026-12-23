@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Scheduled jobs run by GitHub Actions (no Firebase Blaze plan needed).",
   "scripts": {
-    "daily-check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON daily-check.mts"
+    "daily-check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON daily-check.mts",
+    "lottery-check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON lottery-check.mts"
   },
   "engines": {
     "node": ">=22.18"

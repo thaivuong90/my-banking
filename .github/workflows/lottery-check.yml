@@ -1,0 +1,48 @@
+name: Lottery check
+
+on:
+  # Started by cron-job.org through the GitHub API after the southern draw
+  # (16:15 Asia/Ho_Chi_Minh): at 16:45, with backup runs at 17:30 and 19:00
+  # (POST …/actions/workflows/lottery-check.yml/dispatches, {"ref":"main"}).
+  # Repeating a run is safe: results and messages are only stored/sent once.
+  # You can also run it by hand: Actions tab → Lottery check → Run workflow.
+  workflow_dispatch:
+    inputs:
+      force_summary:
+        description: "Send today's ticket results again, even if they were already sent"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Only print what would happen (nothing is saved or sent)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lottery-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: jobs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: jobs/package-lock.json
+      - run: npm ci
+      - run: npm run lottery-check
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FORCE_SUMMARY: ${{ inputs.force_summary && '1' || '' }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}

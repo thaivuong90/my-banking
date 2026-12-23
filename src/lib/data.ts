@@ -15,12 +15,15 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { validPrizes, type LotteryResult } from "./lottery";
 import type {
   Account,
   AccountInput,
   AppNotification,
   Bank,
   BankInput,
+  LotteryTicket,
+  LotteryTicketInput,
   NotificationSettings,
   NotificationType,
 } from "./types";
@@ -50,7 +53,7 @@ export function saveLanguage(uid: string, language: "en" | "vi") {
   );
 }
 
-export const DEFAULT_SETTINGS: NotificationSettings = { notifyInApp: true, notifyTelegram: true };
+export const DEFAULT_SETTINGS: NotificationSettings = { notifyTelegram: true };
 
 export function subscribeSettings(
   uid: string,
@@ -61,10 +64,7 @@ export function subscribeSettings(
     doc(db, "settings", uid),
     (snap) => {
       const d = snap.data() ?? {};
-      onData({
-        notifyInApp: d.notifyInApp !== false,
-        notifyTelegram: d.notifyTelegram !== false,
-      });
+      onData({ notifyTelegram: d.notifyTelegram !== false });
     },
     onError,
   );
@@ -235,4 +235,60 @@ export function setNotificationRead(id: string, read: boolean) {
 
 export function deleteNotification(id: string) {
   return settle(deleteDoc(doc(db, "notifications", id)));
+}
+
+/* ---------- Lottery ---------- */
+
+const ticketsCol = collection(db, "lotteryTickets");
+const resultsCol = collection(db, "lotteryResults");
+
+export function subscribeTickets(
+  uid: string,
+  onData: (tickets: LotteryTicket[]) => void,
+  onError: (e: Error) => void,
+) {
+  const q = query(ticketsCol, where("ownerId", "==", uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const tickets = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as LotteryTicket);
+      tickets.sort((a, b) => b.drawDate.localeCompare(a.drawDate) || a.provinceName.localeCompare(b.provinceName));
+      onData(tickets);
+    },
+    onError,
+  );
+}
+
+export function createTicket(uid: string, input: LotteryTicketInput) {
+  return settle(addDoc(ticketsCol, { ...input, ownerId: uid, createdAt: serverTimestamp() }));
+}
+
+export function updateTicket(id: string, input: LotteryTicketInput) {
+  return settle(updateDoc(doc(db, "lotteryTickets", id), { ...input }));
+}
+
+export function deleteTicket(id: string) {
+  return settle(deleteDoc(doc(db, "lotteryTickets", id)));
+}
+
+/** Draw results from `fromDate` (YYYY-MM-DD) on, written by jobs/lottery-check.mts. */
+export function subscribeLotteryResults(
+  fromDate: string,
+  onData: (results: LotteryResult[]) => void,
+  onError: (e: Error) => void,
+) {
+  const q = query(resultsCol, where("date", ">=", fromDate));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const results = snap.docs
+        .map((d) => {
+          const r = d.data();
+          return { id: d.id, date: r.date, province: r.province, name: r.name, prizes: r.prizes } as LotteryResult;
+        })
+        .filter((r) => validPrizes(r.prizes ?? {}));
+      onData(results);
+    },
+    onError,
+  );
 }

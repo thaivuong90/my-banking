@@ -10,6 +10,15 @@ Personal savings-account tracker. Next.js (static export) + Firebase Auth (Googl
   - **Profit at maturity** uses the full term in days; tick **Enter manually** to type the bank's actual figure (profit to date is then spread evenly over the term).
   - Totals for principal, profit and amount at maturity, with a filter by bank.
 - Each signed-in user only sees their own data (enforced in `firestore.rules`).
+- Lottery (xổ số kiến thiết miền Nam, `/lottery/`): add, edit and delete tickets (draw date, station, 6-digit number, quantity); each ticket shows whether it won, and the results tab shows today's and the last 6 days' results for every station. See [Lottery check](#lottery-check).
+
+## Lottery check
+- `.github/workflows/lottery-check.yml` runs `jobs/lottery-check.mts` when **cron-job.org** starts it after the 16:15 draw: set up three jobs that call `POST https://api.github.com/repos/thaivuong90/my-banking/actions/workflows/lottery-check.yml/dispatches` with body `{"ref":"main"}` at **16:45, 17:30 and 19:00** Asia/Ho_Chi_Minh (same token as the daily check). Every run is safe to repeat.
+- It reads the results from minhngoc.net.vn (`jobs/lottery-source.mts`), only for the last 7 days and ticket days still missing, and stores each station in `lotteryResults/{date}_{station}`. A station is only stored when every prize tier has the expected numbers, so a page still being filled in is retried by the next run.
+- The app checks tickets itself against those results (`checkTicket` in `src/lib/lottery.ts`: đặc biệt, phụ đặc biệt, khuyến khích, giải 1–8, for 10.000đ tickets).
+- For yesterday's and today's tickets it sends one message per draw day: a short push to the phone and the full list to Telegram (if Telegram is on in the notification settings). Today's message waits until every ticket has its result. `pushLog/lottery_{owner}_{date}` stops it from being sent twice.
+- Run by hand: Actions → *Lottery check* → Run workflow (tick *dry run* to only print, *force* to send again).
+- If the site changes its layout, the log shows `incomplete` or `no results box`. Save the page from a browser and test the parser: `cd jobs && PARSE_FILE=page.html DATE=2026-12-23 npm run lottery-check`.
 
 ## Install on Android (PWA)
 1. Deploy (`npm run deploy`), then open https://my-banking-1503.web.app in Chrome on the phone.
@@ -22,7 +31,7 @@ No Firebase Blaze plan needed: the daily job runs on **GitHub Actions** (free).
 - `.github/workflows/daily-check.yml` runs `jobs/daily-check.mts` when **cron-job.org** starts it every day at 07:15 Asia/Ho_Chi_Minh (it calls the GitHub API: `POST https://api.github.com/repos/thaivuong90/my-banking/actions/workflows/daily-check.yml/dispatches` with body `{"ref":"main"}` and a fine-grained token with *Actions: Read and write* on this repo only; GitHub's own `schedule:` proved unreliable), or on demand (Actions tab → *Daily maturity check* → **Run workflow**).
 - The job creates due maturity notifications (same rules as the app: `maturityNotificationsFor` in `src/lib/profit.ts`) and sends a Web Push via FCM to the owner's `deviceTokens`; stale tokens are deleted.
 - Once a day it sends **one summary** of every account maturing within 7 days or matured in the last 7 days (read or not): a short push to the phone and the full list to Telegram. Nothing is sent when no account is in that window. `pushLog/summary_{owner}_{date}` (private, service account only) stops later runs that day from sending it again. The app's bell still gets one notification per alert.
-- **Notification settings** (bell → Notification settings, saved in `settings/{uid}`): **In App** turns the bell alerts and the daily phone push on or off; **Telegram** turns the Telegram summary on or off. Both are on by default.
+- **Notification settings** (bell → Notification settings, saved in `settings/{uid}`): **This device** turns phone (push) notifications on or off for the phone/browser you're using (other devices keep theirs); **Telegram** turns the Telegram summary on or off for the account. Bell alerts in the app are always on.
 - `public/sw.js` shows the notification and opens the app on the account when tapped.
 
 One-time setup:
@@ -46,6 +55,8 @@ Push only works on the deployed site (not `npm run dev`).
 - `accounts/{id}`: `ownerId`, `bankId`, `accountNumber`, `holderName` (real owner; empty = yours), `originalAmount`, `interestRate`, `termMonths`, `startDate` (YYYY-MM-DD), `profitAmount`, `profitOverridden`, `maturityDate`, `maturityOverridden`, `note`, `createdAt`
 - `deviceTokens/{token}`: `ownerId`, `token`, `userAgent`, `updatedAt`.
 - `notifications/{id}`: `ownerId`, `message`, `read`, `type` (error | info | warning), `createdAt`, `readAt`. Maturity alerts use the id `{accountId}_{maturityDate}_due` (warning, 7 days before) or `_matured` (error, on/after maturity), are created automatically and deleted with their account.
+- `lotteryTickets/{id}`: `ownerId`, `drawDate` (YYYY-MM-DD), `province` (station code, e.g. `dong-nai`), `provinceName`, `number` (6 digits), `quantity`, `note`, `createdAt`.
+- `lotteryResults/{date}_{station}`: `date`, `province`, `name`, `prizes` (`db`, `g1` … `g8`: lists of number strings), `source`, `fetchedAt`. Readable by any signed-in user; written only by the job.
 
 ## One-time Firebase setup (console)
 1. **Authentication → Sign-in method → Google**: enable.

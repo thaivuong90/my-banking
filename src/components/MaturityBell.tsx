@@ -12,14 +12,14 @@ import {
   maturityNotificationsFor,
   notificationAccountId,
 } from "@/lib/profit";
-import { registerDevice, unsupportedReason, type PushState } from "@/lib/push";
+import { registerDevice, unregisterDevice, unsupportedReason, type PushState } from "@/lib/push";
 import {
   createNotification,
   deleteNotification,
   saveNotificationSettings,
   setNotificationRead,
 } from "@/lib/data";
-import type { NotificationSettings, NotificationType } from "@/lib/types";
+import type { NotificationType } from "@/lib/types";
 import { useApp } from "./AppProvider";
 import { formatDate, isMessageKey, useT, type I18n } from "@/lib/i18n";
 import { BankLogo } from "./BankLogo";
@@ -72,7 +72,6 @@ function formatTime(ms: number): string {
 
 export function MaturityBell() {
   const { user, accounts, banks, notifications, settings, loaded } = useApp();
-  const inApp = settings.notifyInApp;
   const { t, tError } = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -103,8 +102,7 @@ export function MaturityBell() {
       job().finally(() => pending.current.delete(id));
     };
 
-    // In-app notifications turned off: create no new alerts.
-    for (const a of inApp ? accounts : []) {
+    for (const a of accounts) {
       const maturity = accountMaturity(a);
       // Read status carried over from the previous formats.
       const legacy = !!((byId.get(`${a.id}_${maturity}`) as { read?: boolean } | undefined)?.read
@@ -125,7 +123,7 @@ export function MaturityBell() {
         run(n.id, () => deleteNotification(n.id));
       }
     }
-  }, [loaded, inApp, accounts, banks, notifications, today, user.uid]);
+  }, [loaded, accounts, banks, notifications, today, user.uid]);
 
   // Phone (push) notifications: refresh this device's token on every visit,
   // so pushes keep arriving after the browser rotates it.
@@ -151,6 +149,18 @@ export function MaturityBell() {
       cancelled = true;
     };
   }, [user.uid]);
+
+  function turnOffPush() {
+    setPush("working");
+    setPushDetail(null);
+    unregisterDevice()
+      .then(setPush)
+      .catch((e: Error) => {
+        console.error("Turning off push failed", e);
+        setPush("error");
+        setPushDetail(e.message);
+      });
+  }
 
   function turnOnPush() {
     setPush("working");
@@ -222,7 +232,7 @@ export function MaturityBell() {
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
-        {inApp && unread.length > 0 && (
+        {unread.length > 0 && (
           <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-semibold text-white">
             {unread.length > 99 ? "99+" : unread.length}
           </span>
@@ -234,21 +244,13 @@ export function MaturityBell() {
           <div className="border-b border-slate-100 px-4 py-3">
             <div className="flex items-baseline justify-between gap-2">
               <p className="font-semibold text-slate-900">{t("notifications")}</p>
-              {inApp && unread.length > 0 && (
+              {unread.length > 0 && (
                 <button className="text-xs text-blue-600 hover:underline"
                   onClick={() => unread.forEach((n) => mark(n.id, true))}>
                   {t("markAllRead")}
                 </button>
               )}
             </div>
-            <NotificationSwitches
-              settings={settings}
-              onChange={(patch) => {
-                setError(null);
-                saveNotificationSettings(user.uid, patch).catch((e: Error) => setError(tError(e)));
-              }}
-            />
-            {inApp && (<>
             <div className="mt-2 flex gap-1 text-xs">
               {[
                 { label: t("tabAll", { n: notifications.length }), value: false },
@@ -261,47 +263,38 @@ export function MaturityBell() {
                 </button>
               ))}
             </div>
-            {push === "checking" && (
-              <p className="mt-3 text-xs text-slate-500">{t("pushChecking")}</p>
-            )}
-            {(push === "default" || push === "working" || push === "error") && (
-              <div className="mt-3 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">
-                <div className="flex items-center justify-between gap-2">
-                  <span>
-                    {push === "error" ? t("pushError") : t("pushOffer")}
-                  </span>
-                  <button className="btn-primary shrink-0 px-3 py-1 text-xs" disabled={push === "working"}
-                    onClick={turnOnPush}>
-                    {push === "working" ? "…" : push === "error" ? t("tryAgain") : t("turnOn")}
-                  </button>
-                </div>
-                {detailText && <p className="mt-1 break-words text-red-700">{detailText}</p>}
-              </div>
-            )}
-            {push === "denied" && (
-              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                {t("pushDenied")}
-              </p>
-            )}
-            {push === "unsupported" && (
-              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                {t("pushUnsupported")} {detailText}
-              </p>
-            )}
-            {push === "not-configured" && (
-              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                {t("pushNotConfigured")}
-              </p>
-            )}
-            {push === "granted" && (
-              <p className="mt-2 text-xs text-emerald-700">{t("pushOn")}</p>
-            )}
-            </>)}
+            <div className="mt-3 space-y-2 rounded-lg border border-slate-200 px-3 py-2">
+              <p className="text-xs font-medium text-slate-500">{t("notifySettings")}</p>
+              {/* This phone/browser only: other devices keep their own choice. */}
+              <SwitchRow
+                label={t("notifyDevice")}
+                hint={t("notifyDeviceHint")}
+                on={push === "granted"}
+                busy={push === "checking" || push === "working"}
+                disabled={push === "denied" || push === "unsupported" || push === "not-configured"}
+                onToggle={() => (push === "granted" ? turnOffPush() : turnOnPush())}
+              >
+                {push === "denied" && <p className="text-slate-600">{t("pushDenied")}</p>}
+                {push === "unsupported" && <p className="text-slate-600">{t("pushUnsupported")} {detailText}</p>}
+                {push === "not-configured" && <p className="text-slate-600">{t("pushNotConfigured")}</p>}
+                {push === "error" && <p className="text-red-700">{t("pushError")}</p>}
+                {push !== "unsupported" && detailText && <p className="break-words text-red-700">{detailText}</p>}
+              </SwitchRow>
+              {/* The whole account: the daily summary on Telegram. */}
+              <SwitchRow
+                label={t("notifyTelegram")}
+                hint={t("notifyTelegramHint")}
+                on={settings.notifyTelegram}
+                onToggle={() => {
+                  setError(null);
+                  saveNotificationSettings(user.uid, { notifyTelegram: !settings.notifyTelegram })
+                    .catch((e: Error) => setError(tError(e)));
+                }}
+              />
+            </div>
             {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
           </div>
-          {!inApp ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">{t("inAppOff")}</p>
-          ) : visibleNotes.length === 0 ? (
+          {visibleNotes.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-slate-500">
               {unreadOnly && notifications.length > 0 ? t("allCaughtUp") : t("noNotifications")}
             </p>
@@ -357,45 +350,47 @@ export function MaturityBell() {
   );
 }
 
-/** On/off switches for the notification channels, saved in settings/{uid}. */
-function NotificationSwitches({
-  settings,
-  onChange,
+/** A labelled on/off switch, with optional status text underneath. */
+function SwitchRow({
+  label,
+  hint,
+  on,
+  busy = false,
+  disabled = false,
+  onToggle,
+  children,
 }: {
-  settings: NotificationSettings;
-  onChange: (patch: Partial<NotificationSettings>) => void;
+  label: string;
+  hint: string;
+  on: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+  children?: React.ReactNode;
 }) {
-  const { t } = useT();
-  const rows = [
-    { key: "notifyInApp", label: t("notifyInApp"), hint: t("notifyInAppHint") },
-    { key: "notifyTelegram", label: t("notifyTelegram"), hint: t("notifyTelegramHint") },
-  ] as const;
   return (
-    <div className="mt-3 rounded-lg border border-slate-200 px-3 py-2">
-      <p className="text-xs font-medium text-slate-500">{t("notifySettings")}</p>
-      {rows.map((r) => {
-        const on = settings[r.key];
-        return (
-          <label key={r.key} className="mt-2 flex cursor-pointer items-center justify-between gap-3">
-            <span className="min-w-0">
-              <span className="block text-sm text-slate-900">{r.label}</span>
-              <span className="block text-xs text-slate-500">{r.hint}</span>
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={on}
-              aria-label={r.label}
-              onClick={() => onChange({ [r.key]: !on })}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-emerald-600" : "bg-slate-300"}`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`}
-              />
-            </button>
-          </label>
-        );
-      })}
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-sm text-slate-900">{label}</span>
+          <span className="block text-xs text-slate-500">{hint}</span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={label}
+          aria-busy={busy || undefined}
+          disabled={busy || disabled}
+          onClick={onToggle}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-emerald-600" : "bg-slate-300"} ${busy ? "animate-pulse" : ""}`}
+        >
+          <span
+            className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`}
+          />
+        </button>
+      </div>
+      {children && <div className="mt-1 space-y-1 text-xs">{children}</div>}
     </div>
   );
 }

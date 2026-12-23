@@ -1,5 +1,5 @@
-import { getMessaging, getToken, isSupported } from "firebase/messaging";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { deleteToken, getMessaging, getToken, isSupported } from "firebase/messaging";
+import { deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { app, db } from "./firebase";
 import type { MessageKey } from "./i18n";
 
@@ -15,7 +15,11 @@ export type PushState =
   | "not-configured" // VAPID_KEY is empty
   | "default" // not asked yet
   | "denied" // user blocked notifications
-  | "granted";
+  | "granted"
+  | "off"; // allowed, but turned off on this device in the app
+
+/** Set on a device where the user turned notifications off, so visits don't turn them back on. */
+const OFF_KEY = "pushOff";
 
 /** Why push can't work here (a message key for i18n), or null when it can. */
 export async function unsupportedReason(): Promise<MessageKey | null> {
@@ -44,6 +48,7 @@ export async function pushState(): Promise<PushState> {
 export async function registerDevice(uid: string, ask: boolean): Promise<PushState> {
   const state = await pushState();
   if (state === "unsupported" || state === "not-configured" || state === "denied") return state;
+  if (!ask && localStorage.getItem(OFF_KEY)) return "off";
   if (state === "default") {
     if (!ask) return state;
     const result = await Notification.requestPermission();
@@ -62,5 +67,19 @@ export async function registerDevice(uid: string, ask: boolean): Promise<PushSta
     userAgent: navigator.userAgent.slice(0, 300),
     updatedAt: serverTimestamp(),
   });
+  localStorage.removeItem(OFF_KEY);
   return "granted";
+}
+
+/** Stops push notifications on this device: forgets its token here and in Firestore. */
+export async function unregisterDevice(): Promise<PushState> {
+  localStorage.setItem(OFF_KEY, "1");
+  if ((await pushState()) !== "granted") return "off";
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const messaging = getMessaging(app);
+  const token = await getToken(messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration });
+  await deleteDoc(doc(db, "deviceTokens", token));
+  await deleteToken(messaging);
+  return "off";
 }

@@ -50,13 +50,31 @@ export interface AppNotification {
   readAt: number | null;
 }
 
+/** lotteryTickets/{id}: a southern lottery ticket (see src/lib/lottery.ts). */
+export interface LotteryTicket {
+  id: string;
+  ownerId: string;
+  /** Draw date, YYYY-MM-DD */
+  drawDate: string;
+  /** Station code, e.g. "dong-nai" */
+  province: string;
+  /** Station name shown before the results are in */
+  provinceName: string;
+  /** 6 digits, as printed */
+  number: string;
+  /** Identical tickets (same number, station and day) */
+  quantity: number;
+  note?: string;
+}
+
+export type LotteryTicketInput = Omit<LotteryTicket, "id" | "ownerId">;
+
 export type BankInput = Omit<Bank, "id" | "ownerId">;
 export type AccountInput = Omit<Account, "id" | "ownerId">;
 
-/** settings/{uid}: which notification channels are on (both on when not set). */
+/** settings/{uid}: account-wide notification choices (on when not set). Phone
+ * notifications are switched per device instead (deviceTokens). */
 export interface NotificationSettings {
-  /** Bell alerts in the app and the daily phone (push) summary. */
-  notifyInApp: boolean;
   /** The daily summary on Telegram. */
   notifyTelegram: boolean;
 }
